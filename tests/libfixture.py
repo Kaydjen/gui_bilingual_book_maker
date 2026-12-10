@@ -33,6 +33,8 @@ def chapter_title(book: dict, k: int) -> str:
     n = book.get("start", 1) + k
     if kind == "named":
         return NAMES[k % len(NAMES)] + ("" if k < len(NAMES) else " %c" % (65 + k // len(NAMES)))
+    if kind == "isbn":              # named chapters, some with a number that is no chapter number (an ISBN)
+        return NAMES[k % len(NAMES)] + (" 978-%d" % k if k % 5 == 4 else "")
     return "Chapter %d - %s" % (n, PLACES[k % len(PLACES)])
 
 

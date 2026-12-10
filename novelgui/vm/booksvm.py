@@ -403,6 +403,11 @@ class BooksVM(QObject):
     def missingName(self):
         return self._book + ".epub" if self._view == "missing" else ""
 
+    @property
+    def by_titles(self) -> bool:
+        """True when the chapter numbers the user reads are the ones printed in the titles (no `No.` column)."""
+        return not self._numbers
+
     @Property(bool, notify=chaptersChanged)
     def showNumbers(self):
         return self._numbers
@@ -464,7 +469,7 @@ class BooksVM(QObject):
 
     @Property(str, notify=typingChanged)
     def capsuleRange(self):
-        return bookrows.range_text(self.session.infos, self._sel.ids) if self._sel.ids else ""
+        return bookrows.range_text(self.session.infos, self._sel.ids, self.by_titles) if self._sel.ids else ""
 
     def _next(self) -> tuple:
         return bookrows.next_step(self.session.infos, sorted(self._sel.ids), self.blocking_terms)
@@ -481,8 +486,8 @@ class BooksVM(QObject):
         """What the Terms screen needs of Books: (series path, book stem, selected chapter positions, their range text, the
         chapter numbers by position). The selection is read here, never copied around."""
         ids = tuple(sorted(self._sel.ids))
-        rng = bookrows.range_text(self.session.infos, ids) if ids else ""
-        return self._path, self._book, ids, rng, bookrows.shown_numbers(self.session.infos)
+        rng = bookrows.range_text(self.session.infos, ids, self.by_titles) if ids else ""
+        return self._path, self._book, ids, rng, bookrows.shown_numbers(self.session.infos, self.by_titles)
 
     def set_blocking(self, n: int) -> None:
         """Terms that block the selected chapters (step 6 will feed this from the term base)."""
@@ -567,7 +572,7 @@ class BooksVM(QObject):
     @Slot(str)
     def beginTyping(self, text: str) -> None:
         self._typing = True
-        self._typing_text = text or bookrows.range_text(self.session.infos, self._sel.ids)
+        self._typing_text = text or bookrows.range_text(self.session.infos, self._sel.ids, self.by_titles)
         self._typing_count = ""
         self.typingEdited(self._typing_text)
 

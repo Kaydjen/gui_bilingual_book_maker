@@ -63,6 +63,7 @@ class Parts:
             run_config=self.translate_vm.run_config, setting=self.settings.get, view=self.books_vm.session.view,
             flush=self.app.flush, close_cap_ms=REQUEST_CAP_S * 1000)
         self.translate_vm.attach(self.run)
+        self.settings_vm.keysChanged.connect(self.translate_vm.keysChanged)
         self.app.stopRequested.connect(self.translate_vm.stopForClose)
         self.books_vm.readRequested.connect(self.reader_vm.openChapter)
         self.window = None

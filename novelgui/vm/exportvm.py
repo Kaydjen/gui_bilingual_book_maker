@@ -230,7 +230,7 @@ class ExportVM(QObject):
             self._after_rows()
             return
         self._kl = er.kinds(infos, live)
-        self._nums = er.numbers(infos)
+        self._nums = er.numbers(infos, self.books.by_titles)
         self._gs = er.groups(self._kl, self._hist)
         self._oks = er.all_oks(self._gs)
         self._ticks &= set(self._oks)

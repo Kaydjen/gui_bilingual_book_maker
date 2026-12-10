@@ -1,13 +1,14 @@
 """Frames of the REAL Terms table (Terms/TermsScreen.qml over the TermsVM and its TermModel) with 20,000 terms while the data lane does
 pure-Python work (run by test_window_perf).
 
-usage: python tests/perf_terms.py   ->  one JSON line {"idle": frames, "busy": frames, "work": loops, "rows": n, "reset_ms": ms (with the table attached)}
+usage: python tests/perf_terms.py   ->  one JSON line {"idle": frames, "busy": frames (medians of ROUNDS scrolls each, also listed as idle_all / busy_all), "work": loops of the shortest busy phase, "rows": n, "reset_ms": ms (with the table attached)}
 Offscreen + software backend; nothing is shown. The terms are written into a small library first; the table is scrolled for 3 s, once
 idle and once with a busy lane that breathes (`ctx.breathe()`), like every in-process lane loop of the window.
 """
 
 import json
 import os
+import statistics
 import sys
 import threading
 import time
@@ -26,6 +27,7 @@ from PySide6.QtQuick import QQuickItem, QQuickView  # noqa: E402
 
 SCROLL_MS = 3000
 ROWS = 20000
+ROUNDS = 3
 QML = b"""
 import QtQuick
 import Terms
@@ -79,11 +81,15 @@ def main():
     view.frameSwapped.connect(lambda: frames.append(time.perf_counter()))
     listview = view.rootObject().findChild(QQuickItem, "termList")
     result = {"rows": vm.model.rowCount(), "reset_ms": round(reset_ms, 2)}
-    stop = threading.Event()
     loops = []
     holder = {}
+    # One idle and one busy scroll are too noisy on their own (the same table gave 39-46 idle frames and 27-43 busy ones on one
+    # machine), so: a warm-up scroll (discarded), then ROUNDS pairs of idle / busy scrolls taken one after the other, so that a
+    # drift of the machine hits both; the medians are compared.
+    phases = [("warm", False)] + [(kind, kind == "busy") for _ in range(ROUNDS) for kind in ("idle", "busy")]
+    got = {"idle": [], "busy": []}
 
-    def run(name, after):
+    def scroll(name, after):
         frames.clear()
         anim = QPropertyAnimation(listview, b"contentY")
         anim.setDuration(SCROLL_MS)
@@ -91,28 +97,37 @@ def main():
         anim.setEndValue(60000)
         holder["anim"] = anim
         anim.start()
-        QTimer.singleShot(SCROLL_MS + 200, lambda: (result.__setitem__(name, len(frames)), after()))
+        QTimer.singleShot(SCROLL_MS + 200, lambda: (got[name].append(len(frames)) if name in got else None, after()))
 
-    def busy():
+    def next_phase():
+        if not phases:
+            QTimer.singleShot(100, app.quit)
+            return
+        name, busy = phases.pop(0)
+        if not busy:
+            QTimer.singleShot(150, lambda: scroll(name, next_phase))
+            return
         from novelgui.lanes import Lanes
-        holder["lanes"] = Lanes()
-        holder["lanes"].submit(busy_task(stop), on_result=loops.append, lane="data")
-        QTimer.singleShot(150, lambda: run("busy", finish))
+        stop = threading.Event()
+        lanes = Lanes()
+        lanes.submit(busy_task(stop), on_result=loops.append, lane="data")
 
-    def finish():
-        stop.set()
-        QTimer.singleShot(300, app.quit)
+        def done():
+            stop.set()
+            QTimer.singleShot(300, lambda: (lanes.close(), next_phase()))
 
-    QTimer.singleShot(500, lambda: run("idle", busy))
+        QTimer.singleShot(150, lambda: scroll(name, done))
+
+    QTimer.singleShot(500, next_phase)
     app.exec()
-    if "lanes" in holder:
-        holder["lanes"].close()
     extras["__close"]()
     try:
         qml.unlink()
     except OSError:
         pass
-    result["work"] = loops[0] if loops else -1
+    result["work"] = min(loops) if len(loops) >= ROUNDS else -1
+    result["idle_all"], result["busy_all"] = got["idle"], got["busy"]
+    result["idle"], result["busy"] = statistics.median(got["idle"]), statistics.median(got["busy"])
     print(json.dumps(result))
     return 0
 

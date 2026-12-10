@@ -111,6 +111,17 @@ class Models(Base):
         self.assertEqual(self.names(), ["Gamma", "Knights", "Book 1", "Book 2"])
 
 
+class StrayNumbers(Base):
+    specs = [{"name": "Knights", "books": [{"stem": "Book 1", "chapters": 14, "titles": "isbn"}]}]
+
+    def test_capsule_range_uses_the_numbers_of_the_no_column(self):
+        b = self.books
+        self.assertTrue(b.showNumbers)
+        for row in (4, 5, 6, 10):               # list positions 5, 6, 7, 11 in the `No.` column; titles carry "978"
+            b.rowPressed(row, False, False)
+        self.assertEqual(b.capsuleRange, "5-7, 11")
+
+
 class Selection(Base):
     def test_click_toggles_and_shift_takes_a_range(self):
         b = self.books

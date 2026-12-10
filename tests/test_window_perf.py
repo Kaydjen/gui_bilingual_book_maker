@@ -170,7 +170,8 @@ class TermsTableScroll(unittest.TestCase):
         # the software renderer needs ~77 % of every frame and its cost grows with the nodes drawn (about 0.25 ms per node; bindings,
         # Loaders, hover handlers, the model roles, delegate reuse and a baked box image each changed the frames by under 5 %), so
         # a row with 2 cells scrolls at ~138 frames per 3 s and a full term row at 37-41 (Books: 99-173). The fewer frames a lane
-        # takes a bigger share of: busy / idle is 0.77-0.86 here, so 0.75 stays.
+        # takes a bigger share of: busy / idle is 0.77-0.86 here, so 0.75 stays. The helper alternates idle and busy scrolls
+        # (after a warm-up) and reports the medians: a single pair varied by +-25 % on one machine and failed about 1 run in 3.
         self.assertGreaterEqual(r["busy"], 0.75 * r["idle"], r)
 
 

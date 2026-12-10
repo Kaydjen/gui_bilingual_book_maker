@@ -130,17 +130,23 @@ def first_open(infos) -> int:
 
 
 # ---------------------------------------------------------------- the selection capsule
-def _shown_number(info) -> int:
-    n = cl.title_number(info.title or "")
+def _shown_number(info, by_titles: bool = True) -> int:
+    """The number of the `No.` column: the one printed in the title when the titles carry the numbers (`by_titles`),
+    else the position the app counts (1-based). Numbers dug out of titles of a book without numbers (an ISBN) are noise."""
+    n = cl.title_number(info.title or "") if by_titles else None
     return n if n is not None else cl.display_no(info.index)
 
 
-def shown_numbers(infos) -> list:
+def shown_numbers(infos, by_titles: bool = True) -> list:
     """The chapter number the user reads for each list position (Terms shows First and the selection by them)."""
-    return [_shown_number(i) for i in infos]
+    return [_shown_number(i, by_titles) for i in infos]
 
 
-def range_text(infos, indices) -> str:
+def shown_number(info, by_titles: bool = True) -> int:
+    return _shown_number(info, by_titles)
+
+
+def range_text(infos, indices, by_titles: bool = True) -> str:
     """`2697-2750`, or `5, 9-12`: runs of consecutive list positions by the numbers the user reads."""
     out = []
     run: list = []
@@ -155,7 +161,7 @@ def range_text(infos, indices) -> str:
         out.append(run)
     parts = []
     for r in out:
-        a, b = _shown_number(infos[r[0]]), _shown_number(infos[r[-1]])
+        a, b = _shown_number(infos[r[0]], by_titles), _shown_number(infos[r[-1]], by_titles)
         parts.append(str(a) if len(r) == 1 else "%d-%d" % (a, b))
     return ", ".join(parts)
 

@@ -267,6 +267,17 @@ class NoKeys(Base):
         vm.act("add_keys")
         self.assertTrue(self.app.settingsOpen)
 
+    def test_keys_added_in_settings_turn_add_keys_into_translate_at_once(self):
+        from tests import shellfactory
+        self.assertEqual(texts(self.vm), ["Add keys"])
+        self.assertEqual(self.parts.settings_vm.addKeys(shellfactory.planted(7)), 1)
+        pump(lambda: False, 0.05)
+        self.assertEqual(texts(self.vm), ["Translate · 2703-2750"])
+        self.assertTrue(self.vm.bar[0]["enabled"])
+        self.assertTrue(self.vm.top["sampleEnabled"])
+        self.parts.settings_vm.removeKey(0)
+        self.assertEqual(texts(self.vm), ["Add keys"])
+
     def test_continue_is_dim_with_the_same_reason(self):
         self.record("stopped", range(position(2730), position(2750) + 1))
         s = seg(self.vm, "continue")

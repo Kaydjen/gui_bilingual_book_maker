@@ -63,9 +63,10 @@ def all_translated(infos, positions, live=None) -> bool:
     return bool(positions) and all(0 <= p < len(infos) and kind_of(infos[p], live.get(p)) == OK for p in positions)
 
 
-def numbers(infos) -> list:
-    """The number the user reads for each position: the one in the title, else the position (1-based)."""
-    return [i.number if i.number is not None else i.index + 1 for i in infos]
+def numbers(infos, by_titles: bool = True) -> list:
+    """The number the user reads for each position: the one in the title when the titles carry the numbers, else the
+    position (1-based), as in the `No.` column of Books."""
+    return [i.number if by_titles and i.number is not None else i.index + 1 for i in infos]
 
 
 # ---------------------------------------------------------------- rows

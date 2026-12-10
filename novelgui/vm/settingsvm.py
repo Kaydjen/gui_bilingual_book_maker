@@ -83,6 +83,7 @@ class SettingsVM(QObject):
     googleChanged = Signal()
     glow = Signal(str)
     removedChanged = Signal()
+    keysChanged = Signal()                      # the key list itself changed (added, removed, put back)
 
     def __init__(self, app, keystore_, lanes, local_dir=None, parent=None):
         super().__init__(parent)
@@ -187,6 +188,7 @@ class SettingsVM(QObject):
             self._say(sr.ALREADY if keystore.parse_keys(text) else sr.NO_KEY)
             return 0
         new = [k for k in self.keystore.keys if k not in before]
+        self.keysChanged.emit()
         self.app.log.add("%d %s added" % (n, "key" if n == 1 else "keys"))
         self._checked.update({k: "" for k in new})
         self.rebuild()
@@ -219,6 +221,7 @@ class SettingsVM(QObject):
         if 0 <= index < len(self.keystore.keys):
             key = self.keystore.keys[index]
             self.keystore.remove(key)
+            self.keysChanged.emit()
             self._checked.pop(key, None)
             self._removed = (index, key)
             self._undo_timer.start()
@@ -239,6 +242,7 @@ class SettingsVM(QObject):
         index, key = self._removed
         self._forget_removed()
         if self.keystore.restore(key, index):
+            self.keysChanged.emit()
             self.app.log.add("A key was put back")
             self.rebuild()
             self.refreshStates()

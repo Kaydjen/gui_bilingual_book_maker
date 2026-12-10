@@ -149,6 +149,18 @@ class Rows(Tmp):
         self.assertEqual(bookrows.book_label(k, "Book 1"), "Book 1")
         self.assertEqual(bookrows.pick_book(k, "nope"), "Book 1")
 
+    def test_capsule_range_follows_the_no_column_when_titles_have_no_numbers(self):
+        # 38 chapters, the first ones named after chapters, the last one an ISBN: the `No.` column shows positions 1-38
+        titles = ["Chapter %d" % (i + 1) for i in range(38)]
+        titles[2] = "Copyright 978-1-2345"
+        titles[36] = "Endnotes"
+        infos = [cl.ChapterInfo(i, "h%d" % i, t, False, 4, (0, 0), 0, 0) for i, t in enumerate(titles)]
+        self.assertFalse(bookrows.titles_numbered(infos))
+        sel = [0, 1, 2, 4, 5, 6, 7, 37]
+        self.assertEqual(bookrows.range_text(infos, sel, by_titles=False), "1-3, 5-8, 38")
+        self.assertEqual(bookrows.range_text(infos, sel, by_titles=True), "1-978, 5-8, 38")
+        self.assertEqual(bookrows.shown_numbers(infos, by_titles=False), list(range(1, 39)))
+
     def test_capsule_texts(self):
         infos = [cl.ChapterInfo(i, "h%d" % i, "Chapter %d - X" % (i + 2650), False, 4, (0, 0), 4 if i < 5 else 0, 0)
                  for i in range(20)]

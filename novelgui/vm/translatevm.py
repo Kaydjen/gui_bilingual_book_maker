@@ -146,6 +146,11 @@ class TranslateVM(QObject):
         self._push_info()
         self._recompute()
 
+    def keysChanged(self) -> None:
+        """Keys were added or removed in Settings: the start segment follows at once, without leaving the screen."""
+        if self.rc is not None:
+            self._recompute()
+
     def run_config(self):
         """What a start needs: keys, models, pace (settings) and the service address (a test hook)."""
         from .. import settings as app_settings
@@ -415,7 +420,7 @@ class TranslateVM(QObject):
         self.editorChanged.emit()
 
     def _problem_row(self, p, infos) -> tuple:
-        n = bookrows.shown_numbers([infos[p.chapter]])[0] if 0 <= p.chapter < len(infos) else p.chapter + 1
+        n = bookrows.shown_number(infos[p.chapter], self.books.by_titles) if 0 <= p.chapter < len(infos) else p.chapter + 1
         title = p.title or ("Chapter %d" % n)
         return (str(n), title, str(p.block), p.source, p.reason, p.kind, p.detail)
 
@@ -590,7 +595,7 @@ class TranslateVM(QObject):
         if info.is_toc is True:
             flags.append("toc")
         title = info.title or ("Contents" if info.is_toc else "")
-        no = str(bookrows.shown_numbers([info])[0])
+        no = str(bookrows.shown_number(info, self.books.by_titles))
         return (no, title, fraction, failed_f, word.text, word.tone, current, ",".join(flags))
 
     def _word(self, pos: int, ctx: dict, current: bool, translated: bool, run) -> tp.Word:
@@ -653,10 +658,10 @@ class TranslateVM(QObject):
         infos = self.books.session.infos
         pos = self._reach.positions if positions is None else positions
         pos = [i for i in pos if 0 <= i < len(infos)]
-        return bookrows.range_text(infos, pos) if pos else ""
+        return bookrows.range_text(infos, pos, self.books.by_titles) if pos else ""
 
     def _selection_text(self) -> str:
-        return bookrows.range_text(self.books.session.infos, self._positions) if self._positions else ""
+        return bookrows.range_text(self.books.session.infos, self._positions, self.books.by_titles) if self._positions else ""
 
     def _language_lock(self) -> str:
         """Why `To` cannot be used now ("" = it can): the job of the series runs or is queued here or elsewhere, or a
@@ -1192,7 +1197,7 @@ class TranslateVM(QObject):
         info = self.books.session.infos
         text = ""
         if r.series == self._path and r.book == self._book and info:
-            text = bookrows.range_text(info, [c for c in r.chapters if c < len(info)])
+            text = bookrows.range_text(info, [c for c in r.chapters if c < len(info)], self.books.by_titles)
         else:                                   # another series: the reach its queue item showed (none for a plain start)
             text = self._queued_reach.get((r.series, r.book), "")
         self._run_reach = (r, text)
@@ -1319,7 +1324,7 @@ class TranslateVM(QObject):
         self.order.before_book_work(ready, folder=path)
 
     def _item(self, positions, resume=False, replace=False, retry=()) -> jq.Item:
-        reach = bookrows.range_text(self.books.session.infos, positions) if positions else ""
+        reach = bookrows.range_text(self.books.session.infos, positions, self.books.by_titles) if positions else ""
         return jq.Item(self._path, self._book, jq.spans_of(positions), resume, replace, reach, tuple(retry))
 
     def _queue_selection(self) -> None:
@@ -1442,7 +1447,7 @@ class TranslateVM(QObject):
         infos = self.books.session.infos
         name = self._info.name if self._info else ""
         job_reach = self._reach_text(tp.job_left(self._job_positions(), self._translated()))
-        new = bookrows.range_text(infos, positions) if positions else self._selection_text()
+        new = bookrows.range_text(infos, positions, self.books.by_titles) if positions else self._selection_text()
         head = "Queue and replace the job?" if queue else "Replace the job?"
         lines = [(name, True), (" has an unfinished job: chapters %s are not translated yet. " % job_reach, False),
                  ("The new job translates %s instead; %s can be started again later." % (new, job_reach), False),
@@ -1822,7 +1827,7 @@ class TranslateVM(QObject):
         if s is None:
             return {"open": False}
         infos = self.books.session.infos
-        n = bookrows.shown_numbers([infos[s["chapter"]]])[0] if s["chapter"] < len(infos) else s["chapter"] + 1
+        n = bookrows.shown_number(infos[s["chapter"]], self.books.by_titles) if s["chapter"] < len(infos) else s["chapter"] + 1
         title = "Sample" if not s["unreviewed"] else "Sample · %d %s unreviewed" % (
             s["unreviewed"], "term" if s["unreviewed"] == 1 else "terms")
         run = self.rc.run if self.rc else None

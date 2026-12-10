@@ -91,6 +91,7 @@ class PiecesTest(unittest.TestCase):
     def test_numbers_follow_the_titles_else_the_position(self):
         infos = [info(0, "translated", title="Prologue", number=None), info(1, "translated", title="Chapter 7", number=7)]
         self.assertEqual(er.numbers(infos), [1, 7])
+        self.assertEqual(er.numbers(infos, by_titles=False), [1, 2])
 
 
 class MarksAndBoxesTest(unittest.TestCase):
