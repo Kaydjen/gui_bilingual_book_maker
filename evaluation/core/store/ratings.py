@@ -1,7 +1,7 @@
 """Read side of the ratings: grades (+ best / worst) and comparisons, resolved from the files of one test.
 
 grades.jsonl is a history: the latest line per (request, unit, anchor) is that reply's own state.
-One best and one worst per (unit, anchor) of a test is decided HERE, at read time: among the test's live
+One best and one worst per (passage, unit, anchor) of a test is decided HERE, at read time: among the test's live
 requests the latest best line wins, the latest worst line wins, and only while it is still that reply's
 own state (taking best away leaves the slot empty, it does not go back to an earlier one). Every other best line reads as grade 1 and
 every other worst line as grade -1, without a rank. A rank on a request that is not live does not count.
@@ -20,6 +20,12 @@ MARK_SCORE = {"better": 1, "worse": -1}
 
 def _key(line):
     return line.get("request"), line.get("unit"), line.get("anchor")
+
+
+def _slot(rank, key, requests):
+    """Where one best / one worst stands: a sentence or paragraph of one passage (anchors such as "p1.s1"
+    repeat in every passage, so the passage is part of the place)."""
+    return rank, (requests.get(key[0]) or {}).get("passage"), key[1], key[2]
 
 
 def _own_grade(line):
@@ -50,14 +56,14 @@ def read_grades(paths, test_uid, requests=None, marks=None):
         latest[key] = (order, line)
         rank = line.get("rank")
         if rank in ("best", "worst") and key[0] in live:
-            wins[(rank, key[1], key[2])] = (order, key)
+            wins[_slot(rank, key, requests)] = (order, key)
     # a rank counts only while it is the latest one given in its slot and still the reply's own state:
     # taking best away from B does not hand it back to an earlier A
     wins = {slot: (order, key) for slot, (order, key) in wins.items() if latest[key][0] == order}
     out = {}
     for key, (order, line) in latest.items():
         rank = line.get("rank")
-        if rank in ("best", "worst") and wins.get((rank, key[1], key[2]), (None, None))[1] != key:
+        if rank in ("best", "worst") and wins.get(_slot(rank, key, requests), (None, None))[1] != key:
             rank = None
         elif rank not in ("best", "worst"):
             rank = None

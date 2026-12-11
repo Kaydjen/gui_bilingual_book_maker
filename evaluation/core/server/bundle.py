@@ -20,7 +20,7 @@
                    "marks":    [{"uid","request","unit","anchor","value","vs","comment"}]   (old marks, legacy),
                    "pairs":    [{"uid","a","b","unit","anchor","score","blind"}]   (raw live pair lines),
                    "grades":   [{"request","unit","anchor","grade": -1|0|1|null,"rank": "best"|"worst"|null,"comment"}]
-                               (resolved: one best / worst per unit+anchor among live requests; old mark comments
+                               (resolved: one best / worst per passage+unit+anchor among live requests; old mark comments
                                fill in empty comments),
                    "comparisons": [{"uid","test","a","b": request uid | "reference","unit","anchor","score": -2..2,
                                "blind","from_mark": bool}]  (pairs + old better/worse marks vs reference as +1 / -1),

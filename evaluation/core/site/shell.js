@@ -489,9 +489,9 @@ function tlayout(){
   const w=tip.offsetWidth,h=tip.offsetHeight,inHdr=!!el.closest("#hdr");
   let y=inHdr?r.bottom+g:r.top-h-g;if(y<top0()&&!inHdr)y=r.bottom+g;
   const sr=$("site").getBoundingClientRect(),x=Math.max(sr.left+4,Math.min(r.left+r.width/2-w/2,sr.right-w-8));
-  /* a digit or the arrow puts its tooltip under the column map, never over its tiles */
-  const map=el.closest(".pd,.pba")&&el.closest(".psc"),mp=map&&map.querySelector(".pdr"),yb=mp?mp.getBoundingClientRect().bottom+g:r.bottom+g;
-  if(!inHdr&&tbelowFree(el,x,yb,w,h))y=yb;
+  /* a digit sits under the column map: its tooltip goes below it, else above the tiles, never over them */
+  if(el.closest(".pd")){const mp=el.closest(".psc").querySelector(".pdr"),yb=r.bottom+g;
+   if(!inHdr&&tbelowFree(el,x,yb,w,h))y=yb;else if(mp)y=mp.getBoundingClientRect().top-h-g}
   /* a dot whose column card is slid in: the tooltip goes below, so it does not cover the card's text */
   if(el.closest(".pdt")&&document.querySelector("#hvc.on"))y=r.bottom+g;
   tip.style.left=x+"px";tip.style.top=y+"px";tr=tip.getBoundingClientRect();

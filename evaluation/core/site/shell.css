@@ -134,7 +134,6 @@ sup.fn{font-size:10.5px;color:var(--bright);background:var(--lift2);border-radiu
 .mre h4:first-child{margin-top:0}
 .lock{display:inline-block;width:9px;height:7px;border:1.5px solid #888;border-radius:2px;position:relative;margin-right:5px}
 .lock::before{content:"";position:absolute;left:0;top:-6px;width:5px;height:5px;border:1.5px solid #888;border-bottom:0;border-radius:4px 4px 0 0}
-.pbar{height:5px;background:#222;border-radius:3px;overflow:hidden}.pbar i{display:block;height:100%;background:#cfcfcf}
 /* summary */
 .it{background:var(--card);border-radius:10px;box-shadow:var(--hl);padding:12px 14px;margin-bottom:8px;cursor:pointer}
 .it:hover{background:#151515}
@@ -798,31 +797,43 @@ td.rvl .mc{animation:rvf var(--t-slow) var(--ease)}
 .sn.fx{text-decoration:underline dotted #8a8a8a;text-underline-offset:4px}
 /* the rating block (owner's sketch E15): like / dislike stacked at the left, the pair scale at the right with
    a long arrow above it toward the compared column; no fill, well or lift for a chosen value */
-.pr1{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:10px}
+.pr1{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-top:10px}
 /* with a pair scale the like / dislike stack is centred on the line of the digits (owner 2026-12-11: one level),
    so the comment icon, the middle of the stack and the digits stand on one line; the tiles hang below */
 .prb{display:inline-flex;align-items:center;margin-left:-6px}
 .pr1:has(.psc){align-items:flex-start}
-.prs{display:inline-flex;flex-direction:column;gap:2px}
+.prs{display:inline-flex;flex-direction:column;gap:0}
+.rtg{display:flex;align-items:center;height:26px}
 /* the comment icon: same look as like / dislike, filled once a comment exists */
-.cmt{width:30px;height:28px;display:inline-flex;align-items:center;justify-content:center;color:#6a6a6a;cursor:pointer;user-select:none;transition:color var(--t-fast) var(--ease)}
+.cmt{width:30px;height:26px;display:inline-flex;align-items:center;justify-content:center;color:#6a6a6a;cursor:pointer;user-select:none;transition:color var(--t-fast) var(--ease)}
 .cmt svg{width:15px;height:15px;fill:transparent;stroke:currentColor;stroke-width:1.2;stroke-linejoin:round;transition:fill var(--t-fast) var(--ease)}
 .cmt:hover{color:#d6d6d6}
-.cmt.on,.cmt.on:hover{color:#fff}
-.cmt.on svg{fill:#fff}
-.rt:hover,.cmt:hover,.pd:hover,.pba:hover{transition-duration:100ms}
-.rt{width:30px;height:28px;display:inline-flex;align-items:center;justify-content:center;color:#6a6a6a;cursor:pointer;user-select:none;transition:color var(--t-fast) var(--ease)}
+.cmt.on,.cmt.on:hover{color:#b4b4b4}
+.cmt.on svg{fill:#b4b4b4}
+.rt:hover,.cmt:hover,.pd:hover,.rk:hover{transition-duration:100ms}
+.rt{width:30px;height:26px;display:inline-flex;align-items:center;justify-content:center;color:#6a6a6a;cursor:pointer;user-select:none;transition:color var(--t-fast) var(--ease)}
 .rt:hover{color:#d6d6d6}
 .rt .thb{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .rt .tf{fill:transparent;transition:fill var(--t-fast) var(--ease)}
-.rt.on,.rt.on:hover{color:#fff}
-.rt.on .tf{fill:#fff}
+.rt.on,.rt.on:hover{color:#b4b4b4}
+.rt.on .tf{fill:#b4b4b4}
+.thb.mid{transform:rotate(90deg)}
+/* best / worst: said beside the thumb while it is hovered, and kept once chosen */
+.rk{font-size:11px;font-weight:600;letter-spacing:.02em;color:#8a8a8a;cursor:pointer;user-select:none;padding:0 6px 0 0;opacity:0;pointer-events:none;transition:opacity var(--t-base) var(--ease),color var(--t-fast) var(--ease)}
+.rtg:hover .rk{opacity:1;pointer-events:auto}
+.rk:hover{color:#d6d6d6}
+.rk.on,.rk.on:hover{opacity:1;pointer-events:auto;color:#b4b4b4}
+/* the public page: what was chosen, nothing to click; it only brightens a little */
+.pr1.ro{justify-content:flex-start}
+.prs.ro .rt,.prs.ro .rk,.prs.ro .cmt{cursor:default}
+.prs.ro .rt:hover,.prs.ro .rk:hover,.prs.ro .cmt:hover{color:#c4c4c4}
+.prs.ro .rtg{height:26px}
 .prb:has(.rt.on) .rt:not(.on){color:#454545}
 .prb:has(.rt.on) .rt:not(.on):hover{color:#d6d6d6}
-.psc{display:inline-flex;flex-direction:column;align-items:center;gap:0;margin-right:-4px;position:relative}
+.psc{display:inline-flex;flex-direction:column;align-items:center;gap:0;margin:2px -4px 0 0;position:relative}
 /* the column map under the digits (Q123): one dark lifted tile per column in screen order with the mark given against
    that column; the own column is a sunk tile, the compared one brighter */
-.pdr{display:flex;justify-content:center;max-width:156px;margin-top:2px}
+.pdr{display:flex;justify-content:center;max-width:156px}
 .pdt{position:relative;flex:none;width:26px;height:24px;display:flex;align-items:center;cursor:pointer}
 .pdr:has(.pdt:nth-child(7)) .pdt{flex:0 1 26px;width:auto;min-width:8px}
 /* .mk is also the global tag class (line 376): take its box off the cell */
@@ -831,11 +842,9 @@ td.rvl .mc{animation:rvf var(--t-slow) var(--ease)}
 .pdt:hover i{background:#262626;color:#e6e6e6;transition-duration:100ms}
 .pdt.tg i{background:#333;color:#fff;font-weight:700}
 .pdt.own i{background:#0c0c0c;box-shadow:var(--well)}
-/* the own tile carries a small dot (a dash would read as a minus), so it stays seen on the black page */
-.pdt.own i::before{content:"";width:4px;height:4px;border-radius:50%;background:#4a4a4a}
-/* picking: the tiles of that cell are the choices, one step brighter */
-.pdt.pkd i{background:#222;color:#d0d0d0}
-.pdt.pkd:hover i{background:#2e2e2e;color:#fff}
+/* the reference tile is round */
+.pdt.ref i{flex:none;width:18px;margin:0 4px;border-radius:50%;color:#6a6a6a}
+.pdt.ref.tg i{color:#fff}
 .pdt.own,.pdt.tg,.pdt.na{cursor:default}
 .pdt.own:hover i{background:#0c0c0c}
 .pdt.tg:hover i{background:#333;color:#fff}
@@ -843,18 +852,9 @@ td.rvl .mc{animation:rvf var(--t-slow) var(--ease)}
 .psc.nt *,.psc.nt *::before,.psc.nt *::after{transition:none!important}
 .pd{transition-duration:150ms}
 .pds{display:inline-flex;align-items:center;gap:2px}
-.pba,.pd{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;user-select:none;transition:color var(--t-fast) var(--ease)}
-.pba{width:100%;height:16px;color:#6e6e6e}
-.pba svg{width:40px;height:10px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-.pba .phl,.pba .phr{opacity:0;transition:opacity var(--t-base) var(--ease)}
-.pba.nb.l .phl,.pba.nb.r .phr{opacity:1}
-.pba.pk .phl,.pba.pk .phr{opacity:0}
-.pba:hover,.pba.pk{color:#d6d6d6}
-.pba.fx{cursor:default}
-.pba.fx:hover{color:#8a8a8a}
 .pd{min-width:26px;height:26px;padding:0 3px;font-size:12px;color:#7a7a7a;font-variant-numeric:tabular-nums}
 .pd:hover{color:#d6d6d6}
-.pd.on,.pd.on:hover{color:#fff;font-weight:700}
+.pd.on,.pd.on:hover{color:#b4b4b4;font-weight:600}
 .pds:has(.pd.on) .pd:not(.on){color:#454545}
 .pds:has(.pd.on) .pd:not(.on):hover{color:#d6d6d6}
 /* the compared column says what the hovered value means for it: Better, Worse or Same */
@@ -870,10 +870,6 @@ td.rvl .mc{animation:rvf var(--t-slow) var(--ease)}
 #hvc .hvh b{font-weight:600}
 #hvc p{margin:0;color:#e2e2e2;font-size:15px;line-height:1.5}
 .cgh.cr:has(.crx.cl) .cvl{display:none}
-/* picking the compared reply: the targets lift; the compared one lights while the arrow is hovered */
-.cc.pc.pkt,.cc.pc.pkt .sn{cursor:pointer}
-.cc.pc.pkt{border-radius:8px}
-.cc.pc.pkt.pkh{background:rgba(255,255,255,.06)}
 .cc.pc.pbl{border-radius:8px;background:rgba(255,255,255,.05)}
 .sn.pbl{color:#fff;background:#2a2a2a}
 .pr1.mks{flex-wrap:wrap}
@@ -1344,7 +1340,6 @@ td.zr .vx>.vov{left:auto;right:0}
 .cgx .cc.pl.cl:hover{background:#0b0b0b}
 .cgx .cc.dc,.cgx .cgh.dc{z-index:1;transform:translateX(calc(var(--sh)*-1));transition:transform var(--t-slow) var(--ease),background-color 120ms var(--ease)}
 .cgx .cc.dc.pbl{transition:transform var(--t-slow) var(--ease),background-color 180ms var(--ease)}
-.cgx .cc.dc.pkt{transition:transform var(--t-slow) var(--ease),background-color 300ms var(--ease)}
 .cgx .cgh{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 20px 10px;min-width:0}
 .cgx .cgh.cr{z-index:7;display:flex;align-items:flex-start;justify-content:space-between;gap:8px;color:var(--dim);font-size:13px;font-weight:600}
 .cgx .cgh.dc{display:flex;flex-direction:column;gap:6px;align-items:flex-start}

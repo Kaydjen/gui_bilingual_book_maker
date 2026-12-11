@@ -105,14 +105,21 @@ class OldMarksTests(FixtureBase):
 
 
 class GradeTests(FixtureBase):
+    def setUp(self):
+        super().setUp()
+        # another repeat on the SAME passage as r1: best / worst compete only within one passage
+        passage = R.requests_state(self.paths, self.test)[self.r1]["passage"]
+        self.rs = R.add_sent(self.paths, self.test, "1.A.2", passage, 2, "cloudflare", "m", {}, {}, "sha")
+        R.set_result(self.paths, self.test, self.rs, "ok", reply="x")
+
     def test_two_best_lines_in_different_requests_only_the_latest_counts(self):
         R.add_grade(self.paths, self.test, self.r1, "s", "p1.s2", 1, "best")
-        R.add_grade(self.paths, self.test, self.r2, "s", "p1.s2", 1, "best")
+        R.add_grade(self.paths, self.test, self.rs, "s", "p1.s2", 1, "best")
         g = self.grades()
         self.assertEqual((one(g, request=self.r1, anchor="p1.s2")["grade"],
                           one(g, request=self.r1, anchor="p1.s2")["rank"]), (1, None))
-        self.assertEqual((one(g, request=self.r2, anchor="p1.s2")["grade"],
-                          one(g, request=self.r2, anchor="p1.s2")["rank"]), (1, "best"))
+        self.assertEqual((one(g, request=self.rs, anchor="p1.s2")["grade"],
+                          one(g, request=self.rs, anchor="p1.s2")["rank"]), (1, "best"))
         # another anchor is independent
         R.add_grade(self.paths, self.test, self.r1, "s", "p2.s1", None, "best")
         self.assertEqual(one(self.grades(), request=self.r1, anchor="p2.s1")["rank"], "best")
@@ -123,7 +130,7 @@ class GradeTests(FixtureBase):
         R.add_grade(self.paths, self.test, self.r1, "s", "p1.s2", 1, "worst")
         e = one(self.grades(), request=self.r1, anchor="p1.s2")
         self.assertEqual((e["grade"], e["rank"]), (-1, "worst"))
-        R.add_grade(self.paths, self.test, self.r2, "s", "p1.s2", 0, "worst")
+        R.add_grade(self.paths, self.test, self.rs, "s", "p1.s2", 0, "worst")
         e = one(self.grades(), request=self.r1, anchor="p1.s2")
         self.assertEqual((e["grade"], e["rank"]), (-1, None))  # the older worst reads as dislike
 
@@ -135,11 +142,20 @@ class GradeTests(FixtureBase):
 
     def test_taking_best_away_does_not_hand_it_back(self):
         R.add_grade(self.paths, self.test, self.r1, "s", "p1.s2", 1, "best")
-        R.add_grade(self.paths, self.test, self.r2, "s", "p1.s2", 1, "best")
-        R.add_grade(self.paths, self.test, self.r2, "s", "p1.s2", 1, None)
+        R.add_grade(self.paths, self.test, self.rs, "s", "p1.s2", 1, "best")
+        R.add_grade(self.paths, self.test, self.rs, "s", "p1.s2", 1, None)
         g = self.grades()
         self.assertIsNone(one(g, request=self.r1, anchor="p1.s2")["rank"])
-        self.assertIsNone(one(g, request=self.r2, anchor="p1.s2")["rank"])
+        self.assertIsNone(one(g, request=self.rs, anchor="p1.s2")["rank"])
+
+    def test_best_of_another_passage_on_the_same_anchor_stays(self):
+        other = R.add_sent(self.paths, self.test, "2.A.1", "other-passage", 1, "cloudflare", "m", {}, {}, "sha")
+        R.set_result(self.paths, self.test, other, "ok")
+        R.add_grade(self.paths, self.test, self.r1, "s", "p1.s2", 1, "best")
+        R.add_grade(self.paths, self.test, other, "s", "p1.s2", 1, "best")
+        g = self.grades()
+        self.assertEqual(one(g, request=self.r1, anchor="p1.s2")["rank"], "best")
+        self.assertEqual(one(g, request=other, anchor="p1.s2")["rank"], "best")
 
     def test_a_rank_on_a_request_that_is_no_longer_live_does_not_count(self):
         new = R.add_sent(self.paths, self.test, "1.A.1", "p", 1, "cloudflare", "m", {}, {}, "sha")
@@ -174,13 +190,13 @@ class GradeTests(FixtureBase):
     def test_route_best_moves_between_replies(self):
         svc = self.service()
         self.grade(svc, rank="best")
-        self.grade(svc, request=self.r2, rank="best")
+        self.grade(svc, request=self.rs, rank="best")
         t = self.tbundle(svc)
         self.assertEqual(one(t["grades"], request=self.r1, anchor="p1.s1")["rank"], None)
-        self.assertEqual(one(t["grades"], request=self.r2, anchor="p1.s1")["rank"], "best")
+        self.assertEqual(one(t["grades"], request=self.rs, anchor="p1.s1")["rank"], "best")
         self.grade(svc, request=self.r1, comment="x")  # not a second best by accident
         t = self.tbundle(svc)
-        self.assertEqual(one(t["grades"], request=self.r2, anchor="p1.s1")["rank"], "best")
+        self.assertEqual(one(t["grades"], request=self.rs, anchor="p1.s1")["rank"], "best")
         self.assertEqual(t["summary"]["grades"]["best"], 1)
 
     def test_route_refuses_bad_input(self):

@@ -99,12 +99,16 @@ function spread(sent,nu){
  return out;
 }
 /* the whole reading of one request: rows per passage paragraph */
+function otherItem(other,item){
+ const oi=other._.items;
+ return oi.find(i=>i.pu===item.pu&&i.rep===item.rep&&i.arm===item.arm)||oi.find(i=>i.pu===item.pu&&i.rep===item.rep)||oi.find(i=>i.pu===item.pu);
+}
 function readRows(t,item,other){
  const p=passOf(item.pu),paras=passageParas(p);
  const mine=mapParas(replyParas(item.req),paras,item.req&&item.req.status==="cut");
  let theirs=null;
  if(other){
-  const oi=other._.items,o=oi.find(i=>i.pu===item.pu&&i.rep===item.rep&&i.arm===item.arm)||oi.find(i=>i.pu===item.pu&&i.rep===item.rep)||oi.find(i=>i.pu===item.pu);
+  const o=otherItem(other,item);
   theirs=o&&o.req?mapParas(replyParas(o.req),paras,o.req.status==="cut"):paras.map(()=>[]);
  }
  return paras.map((pa,i)=>{
@@ -121,13 +125,24 @@ function readRows(t,item,other){
   return row;
  });
 }
-/* marks by request, vs, unit, anchor */
-function markIndex(t){
- const ix={};
- (t.marks||[]).forEach(m=>{ix[[m.request,m.vs||"reference",m.unit,m.anchor].join("|")]=m});
- return ix;
+/* ratings of a test, as the server resolved them: grades {request, unit, anchor, grade -1|0|1|null, rank best|worst|null,
+   comment} and comparisons {a, b: request uid | "reference", unit, anchor, score -2..2} */
+const NOGRADE={grade:null,rank:null,comment:""};
+function gradeIndex(t){
+ if(!t._.gx){const ix={};(t.grades||[]).forEach(g=>{ix[[g.request,g.unit,g.anchor].join("|")]=g});t._.gx=ix}
+ return t._.gx;
 }
-const markOf=(t,req,vs,unit,anchor)=>(markIndex(t))[[req.uid,vs,unit,anchor].join("|")]||null;
+const gradeOf=(t,req,unit,anchor)=>gradeIndex(t)[[req.uid,unit,anchor].join("|")]||NOGRADE;
+const hasGrade=g=>g.grade!==null||!!g.rank||!!g.comment;
+/* the score of reply a against b (a request uid or "reference"); a stored the other way round reads mirrored */
+function scoreOf(t,a,b,unit,anchor){
+ for(const p of t.comparisons||[]){
+  if(p.unit!==unit||p.anchor!==anchor)continue;
+  if(p.a===a&&p.b===b)return p.score;
+  if(b!=="reference"&&p.a===b&&p.b===a)return -p.score;
+ }
+ return null;
+}
 
 /* capacity and figures, from the bundle summary: a==null is the whole test, a number is one arm */
 const NOSUM={per_day:null,reason:"no finished request yet",drop:false,cut:0};
@@ -144,6 +159,7 @@ function capTip(t,a){
  return (c.kind==="neurons_day"?"The daily neuron limit divided by neurons per request, times sentences per request.":"The smaller of the daily request limit and the daily token limit, in sentences.")+per+(c.cut?" "+pPlural(c.cut,"cut request")+" not counted.":"");
 }
 const stat=(t,k,a)=>(sumOf(t,a)&&sumOf(t,a)[k])||{avg:null,min:null,max:null,n:0};
-const markCounts=(t,a)=>(sumOf(t,a)&&sumOf(t,a).marks)||{better:0,worse:0,none:0};
-const commentsOf=(t,a)=>(t.marks||[]).filter(m=>m.comment&&(a==null||(t._.rarm[m.request]||0)===a)).length;
+const gradeCounts=(t,a)=>(sumOf(t,a)&&sumOf(t,a).grades)||{like:0,so_so:0,dislike:0,best:0,worst:0};
+const scoreRef=(t,a)=>(sumOf(t,a)&&sumOf(t,a).score_ref)||{mean:null,n:0};
+const commentsOf=(t,a)=>(t.grades||[]).filter(g=>g.comment&&(a==null||(t._.rarm[g.request]||0)===a)).length;
 const reqWord=(s,k)=>s;

@@ -242,7 +242,7 @@ own `uid`; the lines are never changed. The LATEST line per (`request`, `unit`, 
 | `rank` | `best`, `worst` or null; `best` is written with grade 1, `worst` with grade -1 |
 | `comment` | free text |
 
-One best and one worst per (test, unit, anchor) is decided when reading, not when writing: among the test's
+One best and one worst per (test, passage, unit, anchor) is decided when reading, not when writing: among the test's
 live requests (not deleted, not replaced by a rerun) the latest best line wins, the latest worst line wins,
 and only while it is still the latest line of its reply (removing that best leaves the slot empty). An earlier best line of another reply reads as grade 1 without a rank, an earlier worst line as grade -1 without
 a rank. A grade line with `rank` null after a best removes that best. A rank on a request that is no longer live

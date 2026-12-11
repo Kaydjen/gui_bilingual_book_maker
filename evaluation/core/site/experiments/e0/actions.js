@@ -1,6 +1,6 @@
 "use strict";
 /* E0: clicks, keys, inputs, and the start of the page. Every write goes through post(). */
-function resetReader(){S.tmode="p";S.cmp="ref";S.src=false;S.si=-1;S.dd=false;S.cpos=0;S.rp={};S.sw={};S.pc={};S.scm=false;S.pick=null}
+function resetReader(){S.tmode="p";S.cmp="ref";S.src=false;S.si=-1;S.dd=false;S.cpos=0;S.rp={};S.sw={};S.pc={};S.scm=false}
 function openTest(uid){thide();ncClose(true);S.ps=null;S.test=uid;resetReader();render()}
 function rctx(q){
  const t=X.tests[S.test];if(!t)return null;
@@ -8,22 +8,29 @@ function rctx(q){
  const c=flatUnits(t);
  return {t,R,flat:c.flat,vs:c.vs};
 }
-function sendMark(c,unit,anchor,value,comment){
- return post("/api/mark",{test:c.t.uid,request:c.R.req.uid,unit,anchor,value,vs:c.vs,comment:comment||""});
+/* the grade of one reply, on the page at once and then on the server; the rules are the server's:
+   a rank forces its grade, a new grade drops a rank that does not fit, and one best and one worst stand per place */
+function gradeLocal(t,req,unit,anchor,body){
+ const old=gradeOf(t,req,unit,anchor),g={request:req.uid,unit,anchor,grade:old.grade,rank:old.rank,comment:old.comment};
+ if("grade" in body){g.grade=body.grade;if(!((g.rank==="best"&&g.grade===1)||(g.rank==="worst"&&g.grade===-1)))g.rank=null}
+ if("rank" in body){g.rank=body.rank;if(g.rank==="best")g.grade=1;else if(g.rank==="worst")g.grade=-1}
+ if("comment" in body)g.comment=body.comment;
+ /* anchors repeat in every passage: one best / worst per place of ONE passage */
+ const pas=uid=>((t.requests||[]).find(r=>r.uid===uid)||{}).passage;
+ const rest=(t.grades||[]).filter(x=>!(x.request===req.uid&&x.unit===unit&&x.anchor===anchor)).map(x=>
+  g.rank&&x.unit===unit&&x.anchor===anchor&&x.rank===g.rank&&pas(x.request)===req.passage?Object.assign({},x,{rank:null}):x);
+ t.grades=rest.concat(hasGrade(g)?[g]:[]);t._.gx=null;
 }
-/* Better / Worse again takes the rating back; a comment keeps the mark alive as a comment */
-function rate(unit,anchor,val,q){
- const c=rctx(q);if(!c||RO())return;
- const m=markOf(c.t,c.R.req,c.vs,unit,anchor),cm=m?m.comment||"":"";
- if(m&&m.value===val)sendMark(c,unit,anchor,cm?"none":"clear",cm);
- else sendMark(c,unit,anchor,val,cm);
+function sendGrade(c,unit,anchor,body,draw){
+ gradeLocal(c.t,c.R.req,unit,anchor,body);
+ if(draw!==false)render();
+ return post("/api/grade",Object.assign({test:c.t.uid,request:c.R.req.uid,unit,anchor},body)).then(j=>{if(!j){lastText="";getBundle()}return j});
 }
 function saveComment(unit,anchor,text,q){
  const c=rctx(q);if(!c||RO()||!anchor)return;
- const m=markOf(c.t,c.R.req,c.vs,unit,anchor),val=m?m.value:"none";
- if(!text.trim()&&val==="none"){if(m)sendMark(c,unit,anchor,"clear","");return}
- if(m&&(m.comment||"")===text)return;
- sendMark(c,unit,anchor,val,text);
+ const g=gradeOf(c.t,c.R.req,unit,anchor);
+ if((g.comment||"")===text)return;
+ sendGrade(c,unit,anchor,{comment:text},false);
 }
 /* a repeat is chosen in one column; with the link on, every column that has that repeat follows */
 function setRep(a,n){
@@ -191,27 +198,19 @@ function act(a,d,el,ev){
   case "cmp":S.cmp=d.v;S.dd=false;S.si=S.tmode==="s"?0:-1;render();return true;
   case "sa":{const t=X.tests[S.test];if(!t)return true;const i=flatUnits(t).flat.findIndex(u=>u.id===d.g&&u.pi===+d.pi);S.si=i===S.si?-1:i;if(S.si<0)S.scm=false;render();return true}
   case "sstep":stepS(+d.d);return true;
-  case "srate":{if(S.si<0)return true;const t=X.tests[S.test],u=t&&flatUnits(t).flat[S.si];if(!u)return true;rate("s",u.id,d.v,d.q);return true}
+  case "grade":case "rank":{
+   const c=rctx(d.q);if(!c||RO())return true;
+   const g=gradeOf(c.t,c.R.req,d.u,d.a);
+   sendGrade(c,d.u,d.a,a==="grade"?(g.grade===+d.v?{grade:null,rank:null}:{grade:+d.v}):{rank:g.rank===d.r?null:d.r});return true}
   case "scm":{if(S.si<0)return true;const o=S.scm!==d.q;cmClose(true);if(o)S.scm=d.q;render();const x=document.querySelector(".dcm textarea");if(x)x.focus();return true}
-  case "prate":rate("p",d.a,d.v,d.q);return true;
-  case "pbase":{
-   const t=X.tests[S.test];if(!t)return true;
-   const cols=colsOf(t),ci=+d.ci,nx=pbNext(cols.length,ci,baseCol(t,cols,ci),!!(S.pick&&S.pick.ci===ci));
-   if(nx==="pick")S.pick={ci};else{S.pick=null;if(nx!=null)S.pbase=Object.assign({},S.pbase,{[t.uid+":"+cols[ci].arm]:cols[nx].arm})}
-   render();if(nx==="pick")pickFlash(ci);return true}
   case "pdot":{
    const t=X.tests[S.test];if(!t)return true;
-   const cols=colsOf(t),ci=+d.ci,to=+d.to;if(!cols[ci]||!cols[to]||ci===to)return true;
-   S.pick=null;S.pbase=Object.assign({},S.pbase,{[t.uid+":"+cols[ci].arm]:cols[to].arm});
-   render();return true}
-  case "ppick":{
-   const t=X.tests[S.test],pk=S.pick;S.pick=null;if(!t||!pk){render();return true}
-   const cols=colsOf(t),from=cols[pk.ci],to=cols[+d.ci];
-   if(from&&to)S.pbase=Object.assign({},S.pbase,{[t.uid+":"+from.arm]:to.arm});
+   const cols=colsOf(t),ci=+d.ci,to=d.to==="ref"?"ref":+d.to;if(!cols[ci]||(to!=="ref"&&(!cols[to]||ci===to)))return true;
+   S.pbase=Object.assign({},S.pbase,{[t.uid+":"+colId(cols[ci])]:to==="ref"?"ref":colId(cols[to])});
    render();return true}
   case "pset":{
    const t=X.tests[S.test];if(!t||RO())return true;
-   const v=+d.v,now=pairOf(t,d.q,d.b,d.u,d.a);
+   const v=+d.v,now=scoreOf(t,d.q,d.b,d.u,d.a);
    post("/api/pair",{test:t.uid,a:d.q,b:d.b,unit:d.u,anchor:d.a,score:now===v?"clear":v,blind:!pk0(t.uid)});return true}
   case "pcom":{const o=!S.pc[d.k];cmClose(true);if(o)S.pc={[d.k]:true};render();const x=document.querySelector(".dcm textarea");if(x)x.focus();return true}
   case "note":thide();ncOpen(S.test,d.nk,el);return true;
@@ -288,7 +287,6 @@ document.addEventListener("click",e=>{
 document.addEventListener("click",e=>{
  if(!B||!e.target.closest)return;
  if(S.dd&&!e.target.closest(".cmpb")){S.dd=false;render()}
- if(S.pick&&!e.target.closest(".pba,.pkt,.pdt")){S.pick=null;render()}
  if(S.m&&S.m.dd&&!e.target.closest(".mdm,.mchp")){S.m.dd=false;render()}
  if(S.m&&S.m.cp&&!e.target.closest(".cpm,[data-act=mcopy]")){S.m.cp=false;render()}
  if(S.ps&&S.ps.tdd&&!e.target.closest(".cmpb")){S.ps.tdd=false;render()}
@@ -319,7 +317,6 @@ document.addEventListener("keydown",e=>{
   if(S.m||S.dl||S.tx||S.stop||S.pb){mdlClose();return}
   if(S.ps&&!inField){psBack();return}
   if(S.dd){S.dd=false;render()}
-  if(S.pick){S.pick=null;render()}
   return;
  }
  /* columns page by the arrows and by A / D (physical keys, so any keyboard layout works) */
@@ -373,26 +370,20 @@ document.addEventListener("focusout",e=>{
  draftLoad();
  livePoll();pingLoop();
 })();
-/* the arrow of a pair scale lights the reply it compares with (not the circle: it asks for a choice), and so do
-   its digits; a like / dislike lights the reference (or the compared test) on the left. It is set again after
-   every render, so a click keeps the light on the reply it points to now */
-function pblSel(t){
- if(!t||!t.closest)return null;
- let x=t.closest(".pba");if(!x){const d=t.closest(".pd");x=d?d.closest(".psc").querySelector(".pba"):null}
- if(x){if(x.classList.contains("pk"))return null;let q=`.prow[data-k="${x.dataset.k}"] .cc.pc[data-ci="${x.dataset.bci}"]`;if(x.dataset.g)q+=` .sn[data-g="${x.dataset.g}"]`;return q}
- const r=t.closest(".rt");if(!r||S.src)return null;
- const p=r.closest(".prow");if(!p)return null;
- let q=`.prow[data-k="${p.dataset.k}"] .cc.pl`;if(r.dataset.g)q+=` .sn[data-g="${r.dataset.g}"]`;return q;
+/* the tile a pair scale compares with lights the reply it stands for (the reference on the left, or a column), and
+   so do its digits. It is set again after every render, so a click keeps the light on the reply it points to now */
+function pblSel(K,g,to){
+ if(to==="ref"){
+  if(S.src||!LAY||!LAY.open)return null;
+  return `.prow[data-k="${K}"] .cc.pl`+(g?` .sn[data-g="${g}"]`:"");
+ }
+ return `.prow[data-k="${K}"] .cc.pc[data-ci="${to}"]`+(g?` .sn[data-g="${g}"]`:"");
 }
 function pblSync(sel,rebuilt){litSync(LIT.pbl,sel,rebuilt)}
-/* the hovered value, said by the column it compares with, in its head: Better, Worse or Same (owner, E15) */
-function cvlOf(t){
- if(!t||!t.closest)return null;
- const d=t.closest(".pd");
- if(d){const a=d.closest(".psc").querySelector(".pba"),v=+d.dataset.v;return {sel:`.cgh.dc[data-ci="${a.dataset.bci}"] .cvl`,w:v>0?"Worse":v<0?"Better":"Same"}}
- const r=t.closest(".rt");
- if(r&&!S.src)return {sel:".cgh.cr .cvl",w:r.dataset.v==="better"?"Worse":"Better"};
- return null;
+/* the hovered value, said by the compared reply's head: Better, Worse or Same (owner, E15) */
+function cvlOf(to,w){
+ if(to==="ref")return !LAY||!LAY.open||S.src?null:{sel:".cgh.cr .cvl",w};
+ return {sel:`.cgh.dc[data-ci="${to}"] .cvl`,w};
 }
 const CVL={sel:null,w:""};
 function cvlSync(x,rebuilt){
@@ -405,7 +396,7 @@ function cvlSync(x,rebuilt){
 }
 /* a light (a class with a background transition) fades in and out, also across a render: the render rebuilds
    the nodes, so the node lit before gets the class back without a transition, and only a real change fades */
-const LIT={pbl:{cls:"pbl",sel:null},pkh:{cls:"pkh",sel:null}};
+const LIT={pbl:{cls:"pbl",sel:null}};
 function litSync(L,sel,rebuilt){
  if(rebuilt&&L.sel)document.querySelectorAll(L.sel).forEach(o=>{if(!o.classList.contains(L.cls)){o.style.transition="none";o.classList.add(L.cls);void o.offsetWidth;o.style.transition=""}});
  if(sel===L.sel)return;
@@ -414,8 +405,6 @@ function litSync(L,sel,rebuilt){
  ns.forEach(n=>{void getComputedStyle(n).backgroundColor;n.classList.add(L.cls)});
  L.sel=ns.length?sel:null;
 }
-/* while picking, the column under the pointer lights as a whole */
-function pkhSync(c,rebuilt){litSync(LIT.pkh,c?`.cc.pc.pkt[data-ci="${c.dataset.ci}"]`:null,rebuilt)}
 /* The hover chain of the rating block. A like, a dislike, a digit or a dot entered from outside the block: the
    element brightens at once (CSS), the compared column lights at 120 ms, its label shows at 420 ms, the tooltip
    at 900 ms (shell.js asks phFirst). Leaving waits 80 ms (so a short step over a gap keeps everything), then the
@@ -423,7 +412,7 @@ function pkhSync(c,rebuilt){litSync(LIT.pkh,c?`.cc.pc.pkt[data-ci="${c.dataset.c
    same column only changes the label text; another column lights at once and shows its label 300 ms later.
    A dot of a column that is off screen shows a card with that column's reply instead of a light. */
 const PH={in:false,chain:false,lab:false,lw:false,d:null,t0:0,tl:0,tc:0,th:0,tw:0};
-const PHB=".prb,.psc";
+const PHB=".psc";
 function phText(c){
  const t=X.tests[S.test];if(!t||!c.row)return "";
  const col=colsOf(t)[c.to],pi=parseInt(c.row.dataset.k),ri=+c.row.dataset.r,it=col&&col.items[pi];
@@ -434,28 +423,26 @@ function phText(c){
 }
 function phOf(t){
  if(!t||!t.closest)return null;
- const pd=t.closest(".pdt");
+ const pd=t.closest(".pdt"),dg=!pd&&t.closest(".pd");
+ let to,w,K,g;
  if(pd){
   if(pd.classList.contains("own")||pd.classList.contains("na"))return null;
-  const to=+pd.dataset.to,w=pd.dataset.w,K=pd.dataset.k,g=pd.dataset.g,key="d|"+K+"|"+to+"|"+g;
-  if(LAY&&to>=S.cpos&&to<S.cpos+LAY.vis){
-   const q=`.prow[data-k="${K}"] .cc.pc[data-ci="${to}"]`+(g?` .sn[data-g="${g}"]`:"");
-   return {key,psel:q,cvl:w?{sel:`.cgh.dc[data-ci="${to}"] .cvl`,w}:null,card:null};
-  }
-  return {key,psel:null,cvl:null,card:{key,to,w,g,cell:pd.closest(".cc.pc"),row:pd.closest(".prow")}};
+  to=pd.dataset.to;w=pd.dataset.w;K=pd.dataset.k;g=pd.dataset.g;
+ }else if(dg){
+  const sc=dg.closest(".psc"),v=+dg.dataset.v;
+  to=sc.dataset.bt;w=v>0?"Worse":v<0?"Better":"Same";K=sc.dataset.k;g=sc.dataset.g;
+ }else return null;
+ const key="d|"+K+"|"+to+"|"+g;
+ if(to==="ref"){
+  const psel=pblSel(K,g,"ref");
+  return psel?{key,psel,cvl:w?cvlOf("ref",w):null,card:null}:null;
  }
- const pa=t.closest(".pba"),dg=t.closest(".pd"),rt=t.closest(".rt");
- if(!pa&&!dg&&!rt)return null;
- const psel=pblSel(t),cvl=pa?null:cvlOf(t);
- /* a digit or the arrow of a column compared with one that is off screen: the card of that column, the same card a
-    tile of it shows, so the pointer can go from the tile to the digits and the card stays (owner 2026-12-11) */
- const ba=(pa||dg)&&(pa||dg.closest(".psc").querySelector(".pba"));
- if(ba&&!ba.classList.contains("pk")&&LAY){
-  const to=+ba.dataset.bci,K=ba.dataset.k,g=ba.dataset.g||"";
-  if(to<S.cpos||to>=S.cpos+LAY.vis){const key="d|"+K+"|"+to+"|"+g;return {key,psel:null,cvl:null,instant:!!pa,card:{key,to,w:cvl?cvl.w:"",g,cell:ba.closest(".cc.pc"),row:ba.closest(".prow")}}}
- }
- if(!psel&&!cvl)return null;
- return {key:(psel||"")+"|"+(cvl?cvl.sel:""),psel,cvl,card:null,instant:!!pa};
+ to=+to;
+ if(LAY&&to>=S.cpos&&to<S.cpos+LAY.vis)return {key,psel:pblSel(K,g,to),cvl:w?cvlOf(to,w):null,card:null};
+ /* the compared column is off screen: the card of that column, the same card a tile of it shows, so the pointer
+    can go from the tile to the digits and the card stays (owner 2026-12-11) */
+ const blk=(pd||dg);
+ return {key,psel:null,cvl:null,card:{key,to,w,g,cell:blk.closest(".cc.pc"),row:blk.closest(".prow")}};
 }
 const phCol=d=>d.card?d.key:(d.psel||d.key);
 function phTick(){
@@ -537,7 +524,6 @@ function phCard(c,lab,rebuilt){
 addEventListener("scroll",()=>{if(CARD.shown&&PH.d&&PH.d.card)phPlace(PH.d.card)},true);
 document.addEventListener("mouseover",e=>{
  const t=e.target.closest?e.target:null;
- pkhSync(t&&t.closest(".cc.pc.pkt"));
  const blk=t&&t.closest(PHB),d=phOf(t);
  if(blk&&PH.th){clearTimeout(PH.th);PH.th=0}
  if(d){if(PH.in)phGo(d);else phEnter(d)}
@@ -547,10 +533,9 @@ document.addEventListener("mouseover",e=>{
 document.documentElement.addEventListener("mouseleave",phLeave);
 function pairHoverReapply(){
  const h=document.querySelectorAll(":hover"),t=h[h.length-1];
- pkhSync(t&&t.closest(".cc.pc.pkt"),true);
  if(PH.in){
   const blk=t&&t.closest&&t.closest(PHB),d=phOf(t);
-  if(blk){clearTimeout(PH.th);PH.th=0;if(d||t.closest(".pba,.pd,.rt,.pdt"))PH.d=d}
+  if(blk){clearTimeout(PH.th);PH.th=0;if(d||t.closest(".pd,.pdt"))PH.d=d}
   else if(!PH.th)PH.th=setTimeout(phHide,80);
   phApply(true);
  }
@@ -575,21 +560,6 @@ function pairAnim(){
   dif.forEach(x=>{x.className=x.dataset.s});
  });
  Object.keys(PRV).forEach(k=>delete PRV[k]);Object.assign(PRV,cur);
-}
-/* entering the circle with three or more columns on screen: the columns it can pick flash one after another */
-function pickFlash(ci){
- if(!LAY||LAY.vis<3)return;
- const order=[];for(let k=S.cpos;k<S.cpos+LAY.vis;k++)if(k!==ci)order.push(k);
- /* a wave, not a blink: each column rises slowly and fades slower; the next one starts rising while the one
-    before is still near its top */
- order.forEach((k,i)=>setTimeout(()=>{
-  if(!S.pick||S.pick.ci!==ci)return;
-  document.querySelectorAll(`.cc.pc.pkt[data-ci="${k}"]`).forEach(n=>n.animate(
-   [{backgroundColor:"rgba(255,255,255,0)",easing:"cubic-bezier(.45,0,.55,1)"},
-    {backgroundColor:"rgba(255,255,255,.075)",offset:.38,easing:"cubic-bezier(.45,0,.55,1)"},
-    {backgroundColor:"rgba(255,255,255,0)"}],
-   {duration:1500,easing:"linear"}));
- },120+i*430));
 }
 /* Sentence mode of the reading: the pointer lights the nearest sentence of the cell under it. Lines of one
    sentence have gaps between them; with :hover the light dropped in every gap and came back on the next line. */

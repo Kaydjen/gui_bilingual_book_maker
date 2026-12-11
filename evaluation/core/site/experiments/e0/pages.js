@@ -40,7 +40,7 @@ function e0Wanted(){
  }).join("");
  h+=B.models.length?tb([["Model","zk"],[`<span data-tip="Randomness of the answer. Higher is freer.">Temperature</span>`,""],[`<span data-tip="Most tokens the answer may have before it is cut.">Max tokens</span>`,""],[`<span data-tip="Cloudflare: reasoning mode. Google: thinking level.">Reasoning</span>`,""],[`<span data-tip="An extra switch that some models accept besides the usual settings (chat_template_kwargs). The value is sent as it is. “none” means nothing extra is sent.">Template</span>`,""],["Host",""]],rows):`<p class="prose" style="text-align:center">No model yet</p>`;
  h+=`<div class="lab">Measured by</div>`+tb([["Measure","zk"],["By","zr"]],
-  [["Better or worse than the reference, by sentence","you"],["Neurons per request","script"],["Sentences per day","script"]].map(x=>`<tr><td class="zk"><div class="mc">${x[0]}</div></td><td class="zr"><div class="mc dim">${x[1]}</div></td></tr>`).join(""));
+  [["Like, so-so or dislike, best and worst, and a score against the reference, by sentence","you"],["Neurons per request","script"],["Sentences per day","script"]].map(x=>`<tr><td class="zk"><div class="mc">${x[0]}</div></td><td class="zr"><div class="mc dim">${x[1]}</div></td></tr>`).join(""));
  h+=`<div class="lab">Decision rule</div><p class="prose" style="font-size:15px;text-align:center">A model below ${fmt(4000)} sentences per day is dropped, with the reason recorded. For the rest the choice is the owner's judgement; there is no fixed rule.</p>`;
  return h;
 }
@@ -77,6 +77,7 @@ function dropWhy(t,a){
 }
 
 /* ---- Got: one row per arm of every finished test */
+const meanTxt=r=>r&&r.n?(r.mean>0?"+":r.mean<0?"\u2212":"")+Math.abs(Math.round(r.mean*100)/100)+" ("+r.n+")":"\u2013";
 const armTag=(t,a)=>t.name+(t.arms.length>1?".m"+(a+1):"");
 function e0Got(){
  const tests=doneTests(),rowsA=[];
@@ -85,7 +86,7 @@ function e0Got(){
  const cell=(v,tip,c)=>`<td class="${c||""}"><div class="mc">${tip?`<span data-tip="${aq(tip)}">${v}</span>`:v}</div></td>`;
  if(!rowsA.length)return `<p class="prose" style="text-align:center">No finished test yet</p>`;
  const rows=rowsA.map(({t,a})=>{
-  const mc=markCounts(t,a),f=figs(t,a),sg=settingsOf(t,a),tp=tipsOf(t,a),why=dropWhy(t,a),dm=!!why,pv=pk0(t.uid),c=commentsOf(t,a),dash=v=>dm?"—":v;
+  const mc=gradeCounts(t,a),sr=scoreRef(t,a),f=figs(t,a),sg=settingsOf(t,a),tp=tipsOf(t,a),why=dropWhy(t,a),dm=!!why,pv=pk0(t.uid),c=commentsOf(t,a),dash=v=>dm?"—":v;
   const vc=(v,tip,cl,w)=>pv?cell(vx(v,w||26,""),tip,cl):`<td class="${cl||""}"><div class="mc">${vx(v,w||26,"cov")}</div></td>`;
   const ntot=t.passages.length*t.repeats;
   return `<tr class="go2${dm?" dm0":""}" data-act="e0t" data-uid="${t.uid}">`+
@@ -94,21 +95,23 @@ function e0Got(){
    cell(t.passages.length+" × "+t.repeats,`${pPlural(t.passages.length,"passage")} × ${t.repeats===1?"1 repeat":t.repeats+" repeats"} = ${pPlural(ntot,"request")}`,"zr")+
    cell(sg.temp,tp.temp)+cell(sg.max,tp.max)+cell(esc(sg.reason),tp.reason)+
    vc(esc(modelOf(t,a).name),why,"",96)+
-   `<td class="zr gs"><div class="mc">${dash(mc.better)}</div></td><td class="zr"><div class="mc">${dash(mc.worse)}</div></td>${cell(dash(c),"","zr")}`+
+   `<td class="zr gs"><div class="mc">${dash(mc.like)}</div></td>`+["so_so","dislike","best","worst"].map(k=>`<td class="zr"><div class="mc">${dash(mc[k])}</div></td>`).join("")+cell(dash(meanTxt(sr)),"","zr")+cell(dash(c),"","zr")+
    vc(f.tin+" / "+f.tout,tp.tok,"zr gs",48)+vc(dm?"—":f.day,tp.day,"zr",34)+vc(f.time,tp.time,"zr",30)+`</tr>`;
  }).join("");
- const agg=keyf=>{const m={};rowsA.forEach(({t,a})=>{if(dropWhy(t,a))return;const k=keyf(t,a),mc=markCounts(t,a),x=m[k]=m[k]||{n:0,b:0,w:0,c:0,wins:0};x.n++;x.b+=mc.better;x.w+=mc.worse;x.c+=commentsOf(t,a);if(mc.better>mc.worse)x.wins++});return m};
+ const GK=["like","so_so","dislike","best","worst"];
+ const agg=(keyf,src)=>{const m={},cm=(B.compare||{})[src]||{};rowsA.forEach(({t,a})=>{if(dropWhy(t,a))return;const k=keyf(t,a),x=m[k]=m[k]||{n:0,c:0};x.n++;x.c+=commentsOf(t,a)});
+  Object.keys(m).forEach(k=>{const g=cm[k]||{};GK.forEach(q=>m[k][q]=g[q]||0)});return m};
  const sum=(title,col,m,pc)=>`<div class="gtt">${title}</div><div class="tw e0t sm"><div class="ts"><table class="lt zt"><thead><tr><th class="zk">${col}</th>`+
-  th("Tests","Tests (one per model of a test) that were rated","zr")+th("Better","Better marks over all its tests","zr")+th("Worse","Worse marks over all its tests","zr")+th("Comments","Ratings with a comment","zr")+th("Wins","Tests where Better marks outnumber Worse marks","zr wn")+`</tr></thead><tbody>`+
-  Object.keys(m).map(k=>{const x=m[k];return `<tr><td class="zk"><div class="mc">${pc?`<span data-pcard="${k}">${esc(promptOf({prompt:k}).name)}</span>`:esc((X.models[k]||{name:"?"}).name)}</div></td><td class="zr"><div class="mc">${x.n}</div></td><td class="zr"><div class="mc">${x.b}</div></td><td class="zr"><div class="mc">${x.w}</div></td><td class="zr"><div class="mc">${x.c}</div></td><td class="zr"><div class="mc br">${x.wins}</div></td></tr>`}).join("")+`</tbody></table></div></div>`;
+  th("Tests","Tests (one per model of a test) that were rated","zr")+th("Like","Replies marked Good","zr")+th("So-so","Replies marked Not bad","zr")+th("Dislike","Replies marked Bad","zr")+th("Best","Replies marked the best of all replies at their place","zr")+th("Worst","Replies marked the worst of all replies at their place","zr")+th("Comments","Ratings with a comment","zr")+`</tr></thead><tbody>`+
+  Object.keys(m).map(k=>{const x=m[k];return `<tr><td class="zk"><div class="mc">${pc?`<span data-pcard="${k}">${esc(promptOf({prompt:k}).name)}</span>`:esc((X.models[k]||{name:"?"}).name)}</div></td><td class="zr"><div class="mc">${x.n}</div></td>`+GK.map(q=>`<td class="zr"><div class="mc">${x[q]}</div></td>`).join("")+`<td class="zr"><div class="mc br">${x.c}</div></td></tr>`}).join("")+`</tbody></table></div></div>`;
  const anyPk=S.e0pk&&(S.e0pk.all||Object.keys(S.e0pk).length),allPk=S.e0pk&&S.e0pk.all;
  let h=`<div class="vrow">${vhd(anyPk?"e0hide":"e0all",anyPk,null,anyPk?"Cover the model data again":VSHOW)}</div>`;
- if(allPk)h+=`<div class="mcw">${sum("Model comparison","Model",agg((t,a)=>armOf(t,a).model))}</div>`+pairTable();
- h+=sum("Prompt comparison","Prompt",agg(t=>t.prompt),true);
+ if(allPk)h+=`<div class="mcw">${sum("Model comparison","Model",agg((t,a)=>armOf(t,a).model,"grades_by_model"))}</div>`+pairTable();
+ h+=sum("Prompt comparison","Prompt",agg(t=>t.prompt,"grades_by_prompt"),true);
  const t0=rowsA[0].t,VH="vth"+(anyPk?"":" dimh");
  h+=`<div class="gtt">All tests</div><div class="tw e0t"><div class="ts"><table class="lt zt"><thead><tr>`+
   th("Test","Test number; a test with several models has one line per model (m1, m2, ...)","zk")+th("Prompt","Saved prompt version used")+th("Requests","Passages × repeats of this model","zr")+th("Temperature",tipsOf(t0,0).temp)+th("Max tokens",tipsOf(t0,0).max)+th("Reasoning","Cloudflare: reasoning mode. Google: thinking level.")+th("Model","Model that wrote the translation",VH)+
-  th("Better","Sentences and paragraphs rated better than the reference","zr gs")+th("Worse","Sentences and paragraphs rated worse than the reference","zr")+th("Comments","Ratings that carry a comment","zr")+
+  th("Like","Sentences and paragraphs marked Good","zr gs")+th("So-so","Marked Not bad","zr")+th("Dislike","Marked Bad","zr")+th("Best","Marked the best of all replies at their place","zr")+th("Worst","Marked the worst of all replies at their place","zr")+th("Vs reference","Mean score against the reference, from -2 to +2 (how many scores)","zr")+th("Comments","Ratings that carry a comment","zr")+
   th("Tokens","Tokens in / out of one request","zr gs "+VH)+th("Sentences / day","How many sentences fit in the daily free limit at this request size","zr "+VH)+th("Time","Time of one request","zr "+VH)+
   `</tr></thead><tbody>${rows}</tbody></table></div></div>`;
  return h;
@@ -117,7 +120,7 @@ function e0Got(){
 /* pair marks summed over all tests, one row per pair of arms (model + settings); the score is from the first one's side */
 function pairTable(){
  const key=(t,a)=>armOf(t,a).model+"|"+JSON.stringify(armOf(t,a).settings||{}),rows={};
- B.tests.forEach(t0=>{const t=X.tests[t0.uid];if(!t||t.arms.length<2)return;(t.pairs||[]).forEach(p=>{
+ B.tests.forEach(t0=>{const t=X.tests[t0.uid];if(!t||t.arms.length<2)return;(t.comparisons||[]).forEach(p=>{if(p.b==="reference")return;
   let a=t._.rarm[p.a],b=t._.rarm[p.b],sc=p.score;if(a==null||b==null)return;
   let ka=key(t,a),kb=key(t,b);if(ka>kb||(ka===kb&&a>b)){[a,b]=[b,a];[ka,kb]=[kb,ka];sc=-sc}
   const r=rows[ka+"\n"+kb]=rows[ka+"\n"+kb]||{t,a,b,n:0,sum:0,c:{"-2":0,"-1":0,"0":0,"1":0,"2":0},s:0,p:0,bl:0};
@@ -229,61 +232,78 @@ function armOrder(t){
  for(let i=o.length-1;i>0;i--){h=Math.imul(h^(h>>>15),2246822519)>>>0;h=(h^(h>>>13))>>>0;const j=h%(i+1);[o[i],o[j]]=[o[j],o[i]]}
  return o;
 }
-/* pair marks: a model column against another model column of the same test, -2..+2 from the rated side */
-const PW={"-2":"Clearly worse than","-1":"Slightly worse than","0":"The same as","1":"Slightly better than","2":"Clearly better than"};
-function pairOf(t,a,b,unit,anchor){
- const r=(t.pairs||[]).find(p=>p.unit===unit&&p.anchor===anchor&&((p.a===a&&p.b===b)||(p.a===b&&p.b===a)));
- return r?(r.a===a?r.score:-r.score):null;
-}
-/* the column a column is compared with: the one picked for it, else its left neighbour (the first one: its right) */
+/* the rating block of a reply (owner, review 3): at the left his own impression (like / so-so / dislike, and
+   best / worst of all replies, the comment icon), at the right a comparison -2..+2 with the tile he picked
+   (the reference tile first, then the columns). The two are independent and both optional. */
+const NAMES={"-2":"Much worse than","-1":"Worse than","0":"Same","1":"Better than","2":"Much better than"};
+const PW={"-2":"Much worse than","-1":"Worse than","0":"The same as","1":"Better than","2":"Much better than"};
+const colId=c=>c.arm+"."+c.rep;
+/* the tile a column is compared with: -1 = the reference (the default), else the index of a column */
 function baseCol(t,cols,ci){
- const k=(S.pbase||{})[t.uid+":"+cols[ci].arm],bi=k==null?-1:cols.findIndex(c=>c.arm===k);
- return bi>=0&&bi!==ci?bi:(ci>0?ci-1:1);
+ const k=(S.pbase||{})[t.uid+":"+colId(cols[ci])];
+ if(k==null||k==="ref")return -1;
+ const bi=cols.findIndex(c=>colId(c)===k);
+ return bi>=0&&bi!==ci?bi:-1;
 }
-/* what a click on the arrow does next: left neighbour -> right neighbour -> circle (pick any column) -> left
-   neighbour again; a column at an edge skips the side it lacks; with two columns there is nothing to switch */
-function pbNext(nd,ci,bi,pk){
- const L=ci>0?ci-1:-1,R=ci<nd-1?ci+1:-1,first=L>=0?L:R;
- if(pk)return first;
- if(bi===L&&R>=0)return R;
- if(bi===L||bi===R)return nd>2?"pick":null;
- return first;
-}
-function pairHTML(t,cols,rowsC,ci,pi,ri,unit,anchor,key){
- const bi=baseCol(t,cols,ci),bit=cols[bi].items[pi],brq=bit&&bit.req,rq=cols[ci].items[pi].req;
- if(!brq||brq.status!=="ok")return "";
- if(unit==="s"){const bw=rowsC[bi][ri];if(!bw||bw.whole||!bw.units.some(u=>u.id===anchor&&u.out.length))return ""}
- const v=pairOf(t,rq.uid,brq.uid,unit,anchor),pk=!!(S.pick&&S.pick.ci===ci),off=LAY&&(bi<S.cpos||bi>=S.cpos+LAY.vis),nx=pbNext(cols.length,ci,bi,pk);
- const now=`Compared with column ${bi+1}${off?", now off screen":""}`;
- const tip=pk?`Click a column to compare with it<br>${now}<br>Click here: compare with column ${nx+1}`:nx==="pick"?`${now}<br>Click: pick any column to compare with`:nx==null?now:`${now}<br>Click: compare with column ${nx+1}`;
- /* the column map (Q123): one tile per column of the test in screen order, carrying the mark this reply got against
-    that column (empty: none); this reply's own column is a sunk tile with a small dot, the compared one is brighter */
- const gg=unit==="s"?anchor:"";
+const scoreTxt=s=>s==null?"":s>0?"+"+s:s<0?"−"+(-s):"0";
+/* ctx: {other: the compared test or null, refn: its name for the tooltips, multi: columns of several models} */
+function pairHTML(t,cols,rowsC,ci,pi,ri,unit,anchor,key,ctx){
+ const rq=cols[ci].items[pi].req,gg=unit==="s"?anchor:"",other=ctx.other;
+ const refReq=other?(()=>{const o=otherItem(other,cols[ci].items[pi]);return o&&o.req&&o.req.status==="ok"?o.req.uid:null})():"reference";
  const unitQ=xi=>{
   const q=cols[xi].items[pi]&&cols[xi].items[pi].req;if(!q||q.status!=="ok")return null;
   if(unit==="s"){const w=rowsC[xi][ri];if(!w||w.whole||!w.units.some(u=>u.id===anchor&&u.out.length))return null}
   return q;
  };
- const dts=cols.map((c,xi)=>{
-  const n=xi+1;
-  if(xi===ci){const st="pdt own";return `<span class="${st}" data-s="${st}" data-tip="Column ${n}<br>This reply"><i></i></span>`}
-  const q=unitQ(xi),qq=cols[xi].items[pi]&&cols[xi].items[pi].req,s=qq?pairOf(t,rq.uid,qq.uid,unit,anchor):null,tg=xi===bi;
-  const st="pdt"+(tg?" tg":"")+(s!=null?" mk":"")+(q?"":" na")+(pk&&q&&!tg?" pkd":"");
+ let bi=ctx.multi?baseCol(t,cols,ci):-1;
+ if(bi>=0&&!unitQ(bi))bi=-1;
+ const bq=bi<0?refReq:cols[bi].items[pi].req.uid;
+ if(!bq)return "";
+ const bn=bi<0?ctx.refn:"column "+(bi+1);
+ const v=scoreOf(t,rq.uid,bq,unit,anchor);
+ const tile=(cls,to,tg,s,tip,click)=>{
   const w=s==null?"":s>0?"Worse":s<0?"Better":"Same";
-  const tp=`Column ${n}`+(s!=null?`<br>Rated: ${PW[s].toLowerCase()} the reply in column ${n}`:"")+(q&&!tg?`<br>Click: compare with column ${n}`:"");
-  return `<span class="${st}" data-s="${st}"${q&&!tg?` data-act="pdot" data-ci="${ci}"`:""} data-to="${xi}" data-k="${key}" data-g="${gg}" data-w="${w}" data-tip="${tp}"><i>${s==null?"":s>0?"+"+s:s<0?"−"+(-s):"0"}</i></span>`;
+  return `<span class="pdt${cls}${tg?" tg":""}${s!=null?" mk":""}" data-s="pdt${cls}${tg?" tg":""}${s!=null?" mk":""}"${click?` data-act="pdot" data-ci="${ci}"`:""} data-to="${to}" data-k="${key}" data-g="${gg}" data-w="${w}" data-tip="${aq(tip)}"><i>${s==null?(to==="ref"?"R":""):scoreTxt(s)}</i></span>`;
+ };
+ let dts="";
+ {
+  const s=refReq?scoreOf(t,rq.uid,refReq,unit,anchor):null,tg=bi<0;
+  dts+=tile(" ref"+(refReq?"":" na"),"ref",tg,s,ctx.refn+(s!=null?`<br>Rated: ${PW[s].toLowerCase()} ${ctx.refn}`:"")+(refReq&&!tg?`<br>Click: compare with ${ctx.refn}`:""),!!refReq&&!tg);
+ }
+ if(ctx.multi)cols.forEach((c,xi)=>{
+  const n=xi+1;
+  if(xi===ci){dts+=`<span class="pdt own" data-s="pdt own" data-tip="Column ${n}<br>This reply"><i></i></span>`;return}
+  const q=unitQ(xi),qq=cols[xi].items[pi]&&cols[xi].items[pi].req,s=qq?scoreOf(t,rq.uid,qq.uid,unit,anchor):null,tg=xi===bi;
+  dts+=tile(q?"":" na",xi,tg,s,`Column ${n}`+(s!=null?`<br>Rated: ${PW[s].toLowerCase()} the reply in column ${n}`:"")+(q&&!tg?`<br>Click: compare with column ${n}`:""),!!q&&!tg);
+ });
+ const digits=[-2,-1,0,1,2].map(s=>{
+  const on=v===s,tip=s===0?"Same":`${NAMES[s]} ${bn}`;
+  return `<span class="pd${on?" on":""}" data-act="pset" data-q="${rq.uid}" data-b="${bq}" data-u="${unit}" data-a="${anchor}" data-v="${s}" data-tip="${aq(tip)}${on?"<br>Click again to take it back":""}">${scoreTxt(s)}</span>`;
  }).join("");
- return `<span class="psc" data-pk="${key}|${ci}|${unit}|${anchor}" data-v="${v==null?"":v}"><span class="pba ${bi<ci?"l":"r"}${Math.abs(bi-ci)===1?" nb":""}${pk?" pk":""}${nx==null?" fx":""}"${nx==null?"":` data-act="pbase"`} data-ci="${ci}" data-bci="${bi}" data-k="${key}" data-g="${gg}" data-tip="${tip}"><svg viewBox="0 0 40 10"><path class="pln" d="M3 5h34"/><path class="phl" d="M7 1.5L3 5l4 3.5"/><path class="phr" d="M33 1.5L37 5l-4 3.5"/></svg></span><span class="pds">`+
-  [-2,-1,0,1,2].map(s=>`<span class="pd${v===s?" on":""}" data-act="pset" data-q="${rq.uid}" data-b="${brq.uid}" data-u="${unit}" data-a="${anchor}" data-v="${s}" data-tip="${PW[s]} the reply in column ${bi+1}${v===s?"<br>Click again to take it back":""}">${s>0?"+"+s:s<0?"−"+(-s):"0"}</span>`).join("")+`</span><span class="pdr">${dts}</span></span>`;
+ return `<span class="psc" data-pk="${key}|${ci}|${unit}|${anchor}" data-v="${v==null?"":v}" data-bt="${bi<0?"ref":bi}" data-k="${key}" data-g="${gg}"><span class="pdr">${dts}</span><span class="pds">${digits}</span></span>`;
 }
-/* like / dislike: this reply against the reference (or the compared test); the chosen one is filled */
+/* thumbs: like, so-so (the same thumb on its side), dislike; the chosen one is filled */
 const THU='<svg viewBox="0 0 24 24" class="thb"><path class="tf" d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/><path d="M7 10v12"/></svg>';
+const THM=THU.replace('class="thb"','class="thb mid"');
 const THD='<svg viewBox="0 0 24 24" class="thb"><path class="tf" d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/><path d="M17 14V2"/></svg>';
-/* cm = the comment icon at the right of the stack: {act, at: the data attributes, on, tip, c: the comment text} */
-function likeHTML(act,m,what,vsn,extra,cm){
- const b=(v,ic,w)=>{const on=m&&m.value===v;return `<span class="rt${on?" on":""}" data-act="${act}" data-v="${v}"${extra} data-tip="${what} is ${w} than ${vsn}${on?"<br>Click again to take it back":""}">${ic}</span>`};
- const c=cm?`<span class="cmt${cm.on?" on":""}" data-act="${cm.act}"${cm.at} data-tip="${cm.tip}${cm.c?"<br>Your comment: "+aq(cm.c).replace(/\n/g,"<br>"):""}">${BUB}</span>`:"";
- return `<span class="prb"><span class="prs">${b("better",THU,"better")}${b("worse",THD,"worse")}</span>${c}</span>`;
+const GTIP={1:"Good",0:"Not bad","-1":"Bad"},RTIP={best:"Best of all replies here",worst:"Worst of all replies here"};
+const cmTip=c=>c.tip+(c.c?"<br>Your comment: "+aq(c.c).replace(/\n/g,"<br>"):"");
+/* g = the resolved grade of the reply, at = the data attributes that name it, cm = the comment icon:
+   {act, at, on, tip, c: the text} */
+function gradeHTML(g,at,cm){
+ const rt=(v,ic)=>{const on=g.grade===v;return `<span class="rt${on?" on":""}" data-act="grade" data-v="${v}"${at} data-tip="${GTIP[v]}${on?"<br>Click again to take it back":""}">${ic}</span>`};
+ const rk=(r,l)=>{const on=g.rank===r;return `<span class="rk${on?" on":""}" data-act="rank" data-r="${r}"${at} data-tip="${RTIP[r]}${on?"<br>Click again to take it back":""}">${l}</span>`};
+ const c=`<span class="cmt${cm.on?" on":""}" data-act="${cm.act}"${cm.at} data-tip="${cmTip(cm)}">${BUB}</span>`;
+ return `<span class="prb"><span class="prs"><span class="rtg">${rt(1,THU)}${rk("best","Best")}</span><span class="rtg">${rt(0,THM)}${c}</span><span class="rtg">${rt(-1,THD)}${rk("worst","Worst")}</span></span></span>`;
+}
+/* the public page: what was chosen, nothing to click */
+function gradeRO(g){
+ if(!hasGrade(g))return "";
+ const it=[];
+ if(g.grade!==null)it.push(`<span class="rt on" data-tip="${GTIP[g.grade]}">${g.grade===1?THU:g.grade===0?THM:THD}</span>`);
+ if(g.rank)it.push(`<span class="rk on" data-tip="${RTIP[g.rank]}">${g.rank==="best"?"Best":"Worst"}</span>`);
+ if(g.comment)it.push(`<span class="cmt on" data-tip="Comment: ${aq(g.comment).replace(/\n/g,"<br>")}">${BUB}</span>`);
+ return `<div class="pr1 ro"><span class="prb"><span class="prs ro"><span class="rtg">${it.join("")}</span></span></span></div>`;
 }
 function colsOf(t){
  const cols=[];
@@ -322,8 +342,8 @@ function readerHTML(t){
  const other=S.cmp!=="ref"?X.tests[S.cmp]:null,vs=other?other.uid:"reference";
  const cols=colsOf(t),nd=cols.length,L=colLayout(nd),sm=S.tmode==="s";
  S.cpos=Math.max(0,Math.min(S.cpos||0,nd-L.vis));
- const rate0=!RO(),fl=flatUnits(t),cur=sm&&S.si>=0?fl.flat[S.si]:null,multi=t.arms.length>1&&nd>1,pick=multi&&S.pick?S.pick:null;
- const srcM=!!S.src,cn=other?other.name+(pk0(other.uid)?" · "+modelNames(other):""):"Reference";
+ const fl=flatUnits(t),cur=sm&&S.si>=0?fl.flat[S.si]:null,multi=t.arms.length>1&&nd>1;
+ const ctx={other,multi,refn:other?"the compared text":"the reference"},srcM=!!S.src,cn=other?other.name+(pk0(other.uid)?" · "+modelNames(other):""):"Reference";
  const opts=[["ref","Reference"]].concat(doneTests().filter(x=>x.uid!==t.uid).map(x=>[x.uid,x.name+(pk0(x.uid)?" · "+modelNames(x):"")+" · "+promptOf(x).name]));
  let h=`<div class="tmw">${hseg([["p","Paragraph","Read whole paragraphs side by side"],["s","Sentence","Go one sentence at a time"]],S.tmode,"tmode")}`+
   (nd>1?`<span class="cgs">${hseg([["auto","Auto","As many columns as fit, at least "+COLMIN+" px wide"],["2","2","Two model columns next to the reference"],["3","3","Three model columns next to the reference"],["4","4","Four model columns next to the reference"]],S.col,"colsw")}</span>`:"")+`</div>`;
@@ -351,26 +371,24 @@ function readerHTML(t){
      if(sm&&!rw.whole){
       body=`<p class="pt">${rw.units.map(u=>{
        if(!u.out.length)return "";
-       const m=markOf(t,rq,vs,"s",u.id),rk=m&&(m.value!=="none"||m.comment)?(m.value==="better"?" rkb":m.value==="worse"?" rkw":" rkc"):"";
-       const tip=rk?(m.value==="better"?"Rated better":m.value==="worse"?"Rated worse":"")+(m.comment?(m.value!=="none"?"<br>":"")+"Comment: "+aq(m.comment):""):"";
-       const tg=pick&&pick.ci!==ci&&rq.status==="ok";
-       return `<span class="sn o${cur&&cur.id===u.id&&cur.pi===pi?" hl":""}${rk}" data-act="${tg?"ppick":"sa"}" data-ci="${ci}" data-g="${u.id}" data-pi="${pi}"${tip&&!tg?` data-tip="${tip}"`:""}>${esc(u.out.join(" "))}</span>`}).join(" ")}${cm}</p>`;
+       const m=gradeOf(t,rq,"s",u.id),rk=hasGrade(m)?(m.grade===1||m.rank==="best"?" rkb":m.grade===-1||m.rank==="worst"?" rkw":" rkc"):"";
+       const tip=rk?[m.rank?RTIP[m.rank]:m.grade!==null?GTIP[m.grade]:""].filter(Boolean).concat(m.comment?["Comment: "+aq(m.comment)]:[]).join("<br>"):"";
+       return `<span class="sn o${cur&&cur.id===u.id&&cur.pi===pi?" hl":""}${rk}" data-act="sa" data-ci="${ci}" data-g="${u.id}" data-pi="${pi}"${tip?` data-tip="${tip}"`:""}>${esc(u.out.join(" "))}</span>`}).join(" ")}${cm}</p>`;
      }else body=`<p class="pt">${esc(rw.whole?rw.right:rw.units.map(u=>u.out.join(" ")).join(" "))}${cm}</p>`;
-     if(rq.status==="ok"&&rate0){
-      if(!sm||rw.whole){
-       const aid="p"+pa.pn,m=markOf(t,rq,vs,"p",aid),vsn=other?"the compared text":"the reference",pk=rq.uid+":"+pa.pn;
-       const opn=!!S.pc[pk];
-       bar=`<div class="pr1">${likeHTML("prate",m,"The whole paragraph",vsn,` data-a="${aid}" data-q="${rq.uid}"`,{act:"pcom",at:` data-k="${pk}"`,on:opn||!!(m&&m.comment),tip:"Comment on the paragraph",c:m&&m.comment})}${multi?pairHTML(t,cols,rowsC,ci,pi,ri,"p",aid,key):""}`+
-        (opn?`<div class="dcm"><textarea class="field cmi" data-cm="p" data-a="${aid}" data-q="${rq.uid}" placeholder="Comment">${esc(m?m.comment:"")}</textarea></div>`:"")+`</div>`;
-      }else if(cur&&cur.pi===pi&&rw.units.some(u=>u.id===cur.id)){
-       const m=markOf(t,rq,vs,"s",cur.id),cmo=S.scm===rq.uid,vsn=other?"the compared one":"the reference one";
-       bar=`<div class="pr1">${likeHTML("srate",m,"This sentence",vsn,` data-q="${rq.uid}" data-g="${cur.id}"`,{act:"scm",at:` data-q="${rq.uid}"`,on:!!(m&&m.comment)||cmo,tip:"Comment on the sentence",c:m&&m.comment})}${multi?pairHTML(t,cols,rowsC,ci,pi,ri,"s",cur.id,key):""}`+
-        (cmo?`<div class="dcm"><textarea class="field cmi" data-cm="s" data-a="${cur.id}" data-q="${rq.uid}" placeholder="Comment">${esc(m?m.comment:"")}</textarea></div>`:"")+`</div>`;
+     if(rq.status==="ok"){
+      const whole=!sm||rw.whole,unit=whole?"p":"s",aid=whole?"p"+pa.pn:cur&&cur.pi===pi&&rw.units.some(u=>u.id===cur.id)?cur.id:null;
+      if(aid){
+       const m=gradeOf(t,rq,unit,aid),pk=rq.uid+":"+pa.pn,opn=whole?!!S.pc[pk]:S.scm===rq.uid;
+       if(RO())bar=gradeRO(m);
+       else{
+        const at=` data-q="${rq.uid}" data-u="${unit}" data-a="${aid}"`;
+        bar=`<div class="pr1">${gradeHTML(m,at,{act:whole?"pcom":"scm",at:whole?at+` data-k="${pk}"`:at,on:opn||!!m.comment,tip:whole?"Comment on the paragraph":"Comment on the sentence",c:m.comment})}${pairHTML(t,cols,rowsC,ci,pi,ri,unit,aid,key,ctx)}`+
+         (opn?`<div class="dcm"><textarea class="field cmi" data-cm="${unit}" data-a="${aid}" data-q="${rq.uid}" placeholder="Comment">${esc(m.comment)}</textarea></div>`:"")+`</div>`;
+       }
       }
      }
     }
-    const ctg=pick&&pick.ci!==ci&&rq&&rq.status==="ok";
-    h+=`<div class="cc pc dc${rq?"":" ce"}${ctg?" pkt":""}" data-ci="${ci}"${ctg?' data-act="ppick"':""}>${body}${bar}</div>`;
+    h+=`<div class="cc pc dc${rq?"":" ce"}" data-ci="${ci}">${body}${bar}</div>`;
    });
    h+=`</div>`;
   });
