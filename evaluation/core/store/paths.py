@@ -80,6 +80,9 @@ class Paths:
     def marks_file(self, test_uid):
         return self.test_dir(test_uid) / "marks.jsonl"
 
+    def grades_file(self, test_uid):
+        return self.test_dir(test_uid) / "grades.jsonl"
+
     def pairs_file(self, test_uid):
         return self.test_dir(test_uid) / "pairs.jsonl"
 

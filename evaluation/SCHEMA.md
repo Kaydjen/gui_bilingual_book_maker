@@ -108,6 +108,13 @@ One record per text; every new version or label change is a `set` line.
 | `sha_source` | SHA-256 of `v<version>/source.txt` |
 | `sha_reference` | SHA-256 of `v<version>/reference.txt` |
 | `origin` | free note: where the text comes from |
+| `source_author` | optional: author of the source, text (empty or absent = unknown) |
+| `source_links` | optional: list of links (URLs as text) about the source |
+| `reference_author` | optional: author (translator) of the reference, text |
+| `reference_links` | optional: list of links about the reference |
+
+Author and links are written with the text (Add passage) or later by a `set` line. A passage cut from a text
+shows the text's author and links. They belong to one half each: the export drops the ones of a private half.
 
 A text whose file no longer matches its recorded hash is refused when read.
 
@@ -134,15 +141,24 @@ A passage is a chosen set of source sentences of one text version.
 | field | meaning |
 |---|---|
 | `name` | short name: `A`, `B`, ..., `Z`, `A2`, ... |
-| `title` | free title |
-| `from` | uid of the passage this one was copied from, or null |
+| `title` | free title (the name given in Add passage; for a cut passage `<parent title> · ¶N` or `<parent title> · N sentences`, computed by the server) |
+| `from` | uid of the passage this one was cut from (it keeps the same text and version), or null |
 | `text` | uid of the text |
 | `text_v` | version of the text the sentences belong to |
 | `sentences` | list of source sentence ids in text order |
 | `retired` | boolean, false when created (retire and restore lines flip the folded state) |
 
 A passage that no live test uses can be edited: a `set` line changes its `title` and/or `sentences`.
-A passage that a test lists cannot be edited or deleted.
+A passage that a test lists cannot be edited (its sentences are content) or deleted, but it can be renamed:
+a `set` line with a new `title` (a title is not content).
+
+Ways a passage is made: Add passage saves a text and one passage with all its sentences (`title` = the name
+given); a cut takes a subset of the sentences of an existing passage (`from` = that passage); the older way
+picks sentences of a text by hand.
+
+Migration: a text that never had any passage line (not even a deleted one) gets one whole-text passage when the
+server starts, titled by the text name; it is written as an ordinary passage line, so it happens once. A text
+whose passages were all deleted has passage lines, so it gets none.
 
 ### `private/experiments/e0/experiment.jsonl`
 
@@ -212,9 +228,34 @@ A "sent" line without a result after a restart becomes a result with status `los
 | `model_version` | the model version the provider reports |
 | `response_raw` | the whole parsed response body |
 
+### `private/experiments/e0/tests/<test uid>/grades.jsonl`
+
+Your impression of a reply (written by the page since ratings v2). Every write is a new `add` line with its
+own `uid`; the lines are never changed. The LATEST line per (`request`, `unit`, `anchor`) is that reply's own state.
+
+| field | meaning |
+|---|---|
+| `request` | uid of the rated request |
+| `unit` | `s` (sentence) or `p` (paragraph) |
+| `anchor` | `p3.s2` or `p3`, ids of the REFERENCE split |
+| `grade` | `-1` (dislike), `0` (so-so), `1` (like) or null (none) |
+| `rank` | `best`, `worst` or null; `best` is written with grade 1, `worst` with grade -1 |
+| `comment` | free text |
+
+One best and one worst per (test, unit, anchor) is decided when reading, not when writing: among the test's
+live requests (not deleted, not replaced by a rerun) the latest best line wins, the latest worst line wins,
+and only while it is still the latest line of its reply (removing that best leaves the slot empty). An earlier best line of another reply reads as grade 1 without a rank, an earlier worst line as grade -1 without
+a rank. A grade line with `rank` null after a best removes that best. A rank on a request that is no longer live
+does not count. Nothing is cleared by writing other lines.
+
 ### `private/experiments/e0/tests/<test uid>/marks.jsonl`
 
-Your ratings of a reply against the reference or against another test.
+OLD ratings of a reply against the reference or against another test (no longer written by the page; the file
+stays as it is). Readers show a live `better` / `worse` against the reference as a comparison of +1 / -1 with
+`b` = `reference` (only when no newer pairs line exists for the same request, unit, anchor and `b`). A mark
+against another test, or `none`, is not shown as a score. A mark comment is shown as the grade comment when the
+reply has no grade comment. When you change such a comparison, a pairs line is written and the old mark gets
+a `delete` line (its comment moves to a grade line first).
 
 | field | meaning |
 |---|---|
@@ -229,15 +270,16 @@ Clearing a mark is a `delete` line with the reason `cleared`.
 
 ### `private/experiments/e0/tests/<test uid>/pairs.jsonl`
 
-Your ratings of one reply against another reply of the same test (two models side by side).
+Your comparisons: a reply of this test against the reference or against another reply (of the same test, or of
+another test). Scores are integers `-2` to `2`. Old lines (score of two replies of one test) stay valid unchanged.
 
 | field | meaning |
 |---|---|
 | `a` | uid of the rated request |
-| `b` | uid of the request it is compared with (of another model of the same test) |
+| `b` | uid of the request it is compared with (another model of the same test, or any request of another test), or the literal `reference` for the reference text |
 | `unit` | `s` (sentence) or `p` (paragraph) |
 | `anchor` | `p3.s2` or `p3`, ids of the REFERENCE split |
-| `score` | `-2`, `-1`, `0`, `1` or `2`; positive means `a` is better than `b`, negative means worse |
+| `score` | `-2`, `-1`, `0` (same), `1` or `2`; positive means `a` is better than `b`, negative means worse |
 | `blind` | `true` if the models were hidden when the rating was given |
 
 There is one live record per pair of replies (in either order), unit and anchor. A new score for the same
@@ -294,7 +336,9 @@ same fields, with these differences.
   `host`, `model`, `settings_sent`, `builder`, `status`, `finish`, `tokens_in`, `tokens_out`,
   `tokens_reasoning`, `neurons`, `ms`, `retries`, `model_version`, `replaces`). It has no `request`,
   `reply`, `reply_split`, `response_raw`, and it gets one extra field, `private`, set to `true`.
-- A test that touches a private text loses its `notes`; its marks lose their `comment`.
+- A test that touches a private text loses its `notes`; its marks and grades lose their `comment`.
+- A text with a private source loses `source_author` and `source_links`; a private reference loses
+  `reference_author` and `reference_links` (the author and links of a public half are kept).
 - Before writing, every sentence of 25 characters or more of every private half and of every private
   reply is searched in all exported bytes. One hit stops the export and leaves `data/` as it was.
 - The export is deterministic: the same `private/` always gives byte-identical files. It also writes

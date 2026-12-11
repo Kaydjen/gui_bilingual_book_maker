@@ -47,8 +47,10 @@ The latest line per `uid` is the current state.
 - `experiments/<id>/experiment.jsonl`, `tests.jsonl`, `journal.jsonl`.
 - `experiments/<id>/tests/<uid>/requests.jsonl`: what was sent and what came back. For passages
   of a private source only numbers are kept (`"private": true`).
-- `experiments/<id>/tests/<uid>/marks.jsonl`: ratings; comments of tests that touch private texts are removed.
-- `experiments/<id>/tests/<uid>/pairs.jsonl`: ratings of one reply against another reply of the same test.
+- `experiments/<id>/tests/<uid>/marks.jsonl`: old ratings; comments of tests that touch private texts are removed.
+- `experiments/<id>/tests/<uid>/grades.jsonl`: grades (like / so-so / dislike) and best / worst ranks of replies;
+  comments of tests that touch private texts are removed.
+- `experiments/<id>/tests/<uid>/pairs.jsonl`: comparisons (-2..2) of a reply with the reference or with another reply.
 """
 
 
@@ -149,8 +151,12 @@ def _export_text(ctx, uid, outputs, secrets):
             line.pop("origin", None)
         if src_priv:
             line.pop("sha_source", None)
+            line.pop("source_author", None)
+            line.pop("source_links", None)
         if ref_priv:
             line.pop("sha_reference", None)
+            line.pop("reference_author", None)
+            line.pop("reference_links", None)
         out.append(line)
     if out:
         outputs["texts/%s/text.jsonl" % uid] = _dump(out)
@@ -243,6 +249,11 @@ def _export_experiment(ctx, exp_dir, outputs, secrets):
                 marks = [{k: v for k, v in m.items() if k != "comment"} for m in marks]
             if marks:
                 outputs[trel + "marks.jsonl"] = _dump(marks)
+            grades = load_lines(tdir / "grades.jsonl").records
+            if test_private(tdir.name):
+                grades = [{k: v for k, v in g.items() if k != "comment"} for g in grades]
+            if grades:
+                outputs[trel + "grades.jsonl"] = _dump(grades)
             pairs = load_lines(tdir / "pairs.jsonl").records
             if pairs:
                 outputs[trel + "pairs.jsonl"] = _dump(pairs)

@@ -2,7 +2,9 @@
 
 Inputs are folded record states (dicts), as the bundle carries them:
   requests: list of request dicts (status, finish, ms, tokens_in/out/reasoning, neurons, passage, ...)
-  marks:    list of mark dicts (value, vs, ...), deleted ones already left out
+  marks:    list of old mark dicts (value, vs, ...), deleted ones already left out (legacy counts)
+  grades:   list of resolved grade dicts (grade, rank, ...), see store/ratings.py
+  comparisons: list of comparison dicts (b, score, ...); old marks are already converted into them
   passages: {passage uid: {"sentences": [...]}}
   model:    {"host", "limits": {...}}
 """
@@ -37,6 +39,36 @@ def mark_counts(marks):
         if m.get("value") in out:
             out[m["value"]] += 1
     return out
+
+
+GRADE_KEYS = {1: "like", 0: "so_so", -1: "dislike"}
+
+
+def grade_counts(grades):
+    """{"like": n, "so_so": n, "dislike": n, "best": n, "worst": n} over resolved grades."""
+    out = {"like": 0, "so_so": 0, "dislike": 0, "best": 0, "worst": 0}
+    for g in grades:
+        key = GRADE_KEYS.get(g.get("grade"))
+        if key:
+            out[key] += 1
+        if g.get("rank") in ("best", "worst"):
+            out[g["rank"]] += 1
+    return out
+
+
+def score_vs_reference(comparisons):
+    """{"mean": average score of the comparisons with the reference or None, "n": how many}."""
+    scores = [c["score"] for c in comparisons
+              if c.get("b") == "reference" and isinstance(c.get("score"), int) and not isinstance(c.get("score"), bool)]
+    return {"mean": _avg(scores), "n": len(scores)}
+
+
+def grades_by_key(tests, key):
+    """Grade counts grouped by "model" or "prompt": `tests` = [{"model", "prompt", "grades": [...]}]."""
+    groups = {}
+    for t in tests:
+        groups.setdefault(t.get(key), []).extend(t.get("grades") or [])
+    return {uid: grade_counts(items) for uid, items in groups.items()}
 
 
 def marks_by_vs(marks):
@@ -107,7 +139,7 @@ def mixed_capacity(requests):
             "cut": cut, "counted": 0, "kind": None}
 
 
-def test_summary(requests, marks, passages, model, limit_kind=None, mixed=False):
+def test_summary(requests, marks, passages, model, limit_kind=None, mixed=False, grades=None, comparisons=None):
     done = [r for r in requests if r.get("status") in FINAL]
     by_status = {s: 0 for s in STATUSES}
     for r in requests:
@@ -121,6 +153,8 @@ def test_summary(requests, marks, passages, model, limit_kind=None, mixed=False)
         "tokens_reasoning": _stat(done, "tokens_reasoning"),
         "neurons": _stat(done, "neurons"),
         "marks": mark_counts(marks),
+        "grades": grade_counts(grades or []),
+        "score_ref": score_vs_reference(comparisons or []),
         "marks_by_vs": marks_by_vs(marks),
         "capacity": mixed_capacity(requests) if mixed else capacity(requests, passages, model, limit_kind),
     }

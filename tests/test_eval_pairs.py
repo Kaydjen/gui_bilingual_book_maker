@@ -96,12 +96,24 @@ class PairTests(Base):
         self.refused(svc, test="nope")
         self.assertEqual(self.pairs(svc), [])
 
-    def test_request_of_another_test_is_refused(self):
+    def test_request_of_another_test_is_allowed_unknown_is_refused(self):
         svc = self.setup_pairs()
         other = self.seed(svc)["test"]
         self.run_test(svc, other)
         foreign = self.find_test(svc, other)["requests"][0]["uid"]
-        self.refused(svc, b=foreign)
+        self.refused(svc, b="01NOSUCHREQUEST")
+        self.post(svc, "/api/pair", self.body(b=foreign, score=2))
+        (p,) = self.pairs(svc)
+        self.assertEqual((p["a"], p["b"], p["score"]), (self.x, foreign, 2))
+
+    def test_reference_as_b(self):
+        svc = self.setup_pairs()
+        self.post(svc, "/api/pair", self.body(b="reference", score=-2))
+        self.post(svc, "/api/pair", self.body(b="reference", score=1))
+        (p,) = self.pairs(svc)
+        self.assertEqual((p["a"], p["b"], p["score"]), (self.x, "reference", 1))
+        self.post(svc, "/api/pair", self.body(b="reference", score="clear"))
+        self.assertEqual(self.pairs(svc), [])
 
     def test_bundle_and_export(self):
         svc = self.setup_pairs()

@@ -34,6 +34,8 @@ KINDS = [
      "private/experiments/e0/tests/<test uid>/requests.jsonl"),
     ("marks", r"experiments/[^/]+/tests/[^/]+/marks\.jsonl",
      "private/experiments/e0/tests/<test uid>/marks.jsonl"),
+    ("grades", r"experiments/[^/]+/tests/[^/]+/grades\.jsonl",
+     "private/experiments/e0/tests/<test uid>/grades.jsonl"),
     ("pairs", r"experiments/[^/]+/tests/[^/]+/pairs\.jsonl",
      "private/experiments/e0/tests/<test uid>/pairs.jsonl"),
     ("journal", r"experiments/[^/]+/journal\.jsonl", "private/experiments/e0/journal.jsonl"),
@@ -186,6 +188,12 @@ class SchemaDocTest(unittest.TestCase):
         R.set_line(P.marks_file(t1), mark, {"value": "worse"})
         R.add_mark(P, t1, some, "p", "p1", "none", vs=t2)
         R.delete_line(P.marks_file(t1), mark, "cleared")
+        R.add_grade(P, t1, some, "s", "p1.s1", 1, None, "nice")
+        R.add_grade(P, t1, some, "p", "p1", None, "best")
+        R.add_pair(P, t1, some, "reference", "s", "p1.s2", -2)
+        R.set_text_meta(P, public, {"source_author": "A. Writer", "source_links": ["https://example.org/a"],
+                                    "reference_author": "T. Translator", "reference_links": []})
+        R.set_text_meta(P, mixed, {"reference_author": "Hidden", "reference_links": ["https://example.org/r"]})
         pair = R.add_pair(P, t1, some, "other", "s", "p1.s1", 1, blind=True)
         R.set_line(P.pairs_file(t1), pair, {"a": "other", "b": some, "score": -2})
         R.delete_line(P.pairs_file(t1), pair, "cleared")

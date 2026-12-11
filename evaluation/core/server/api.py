@@ -12,9 +12,10 @@ import time
 
 from ..experiments.e0 import builder as builders
 from ..experiments.e0 import tests as e0tests
-from ..store import jsonl, records
+from ..store import jsonl, ratings, records
 from ..store.export import LeakError, export
 from ..store.paths import Paths
+from ..store import passages as passage_tools
 from ..text import split as splitter
 from . import bundle as bundle_mod
 from . import codever
@@ -82,12 +83,21 @@ class Service:
 
     # ------------------------------------------------------------ life of the service
     def start(self):
+        self.migrate()
         self.git.setup()
         if self.git.pull():
             self.clear_issue("pull_failed")
         self.git.not_pushed = self.git.count_not_pushed()
         self.runner.start()
         threading.Thread(target=self.refresh_host_models, name="evalhub-models", daemon=True).start()
+
+    def migrate(self):
+        """One-time data steps at start: a text that never had a passage gets a whole-text one."""
+        try:
+            with self.lock:
+                passage_tools.ensure_whole_passages(self.paths)
+        except (OSError, ValueError, KeyError) as exc:
+            self.report("migrate_failed", "%s: %s" % (type(exc).__name__, exc))
 
     def refresh_host_models(self):
         cfg = self.cfg()
@@ -197,7 +207,10 @@ class Service:
     def _routes(self):
         return {
             "/api/text": self.add_text, "/api/text/label": self.text_label, "/api/text/version": self.text_version,
-            "/api/passage": self.add_passage, "/api/passage/retire": self.passage_retire,
+            "/api/text/meta": self.text_meta,
+            "/api/passage": self.add_passage, "/api/passage/new": self.passage_new,
+            "/api/passage/cut": self.passage_cut, "/api/passage/rename": self.passage_rename,
+            "/api/passage/retire": self.passage_retire,
             "/api/passage/restore": self.passage_restore, "/api/passage/delete": self.passage_delete,
             "/api/passage/undelete": self.passage_undelete,
             "/api/passage/edit": self.passage_edit,
@@ -207,7 +220,7 @@ class Service:
             "/api/queue/add": self.queue_add, "/api/queue/move": self.queue_move,
             "/api/queue/remove": self.queue_remove, "/api/queue/continue": self.queue_continue,
             "/api/queue/pause": self.queue_pause,
-            "/api/mark": self.mark, "/api/pair": self.pair,
+            "/api/mark": self.mark, "/api/grade": self.grade, "/api/pair": self.pair,
             "/api/ping": self.ping, "/api/stop": self.stop, "/api/restart": self.restart,
             "/api/hosts/refresh": self.hosts_refresh,
         }
@@ -220,13 +233,24 @@ class Service:
         return st
 
     def add_text(self, b):
+        self._create_text(b)
+
+    def _create_text(self, b):
         _need(b, "name", "source", "reference")
         if not records.paragraphs(b["source"]) or not records.paragraphs(b["reference"]):
             raise ApiError("source and reference must not be empty")
-        records.add_text(self.paths, b["name"], b.get("src_lang") or "en", b.get("tgt_lang") or "ru",
-                         b["source"], b["reference"], b.get("label_source") or "private",
-                         b.get("label_reference") or "private", split=_split_of(b["source"], b["reference"]),
-                         origin=b.get("origin") or "")
+        meta = {k: b[k] for k in records.META_FIELDS if k in b}
+        return records.add_text(self.paths, b["name"], b.get("src_lang") or "en", b.get("tgt_lang") or "ru",
+                                b["source"], b["reference"], b.get("label_source") or "private",
+                                b.get("label_reference") or "private",
+                                split=_split_of(b["source"], b["reference"]), origin=b.get("origin") or "",
+                                meta=meta)
+
+    def text_meta(self, b):
+        """Author and links of the source and / or the reference of a text (only the fields given)."""
+        _need(b, "text")
+        self._text(b["text"])
+        records.set_text_meta(self.paths, b["text"], {k: b[k] for k in records.META_FIELDS if k in b})
 
     def text_label(self, b):
         _need(b, "text", "half", "label")
@@ -241,13 +265,46 @@ class Service:
 
     # ------------------------------------------------------------ passages
     def _passage_name(self):
-        used = {st.get("name") for st in records.read_state(self.paths.passages)[0].values()}
-        n = 0
-        while True:
-            name = chr(65 + n % 26) + (str(n // 26 + 1) if n >= 26 else "")
-            if name not in used:
-                return name
-            n += 1
+        return passage_tools.next_name(self.paths)
+
+    def passage_new(self, b):
+        """Add passage: saves the text (like /api/text; `name` = its name and the passage title) and a passage
+        with all its sentences. Optional author / links of each half (see /api/text)."""
+        uid = self._create_text(b)
+        text = self._text(uid)
+        split = records.read_split(self.paths, uid, text["version"])
+        ids = passage_tools.sentence_ids(split)
+        if not ids:
+            raise ApiError("the source has no sentences")
+        records.add_passage(self.paths, self._passage_name(), b["name"], uid, text["version"], ids)
+
+    def passage_cut(self, b):
+        """Take part of a passage as a new one: same text and version, `from` = the parent, a subset of its
+        sentences. Without `title` the title is "<parent title> · ¶N" (exactly one whole paragraph N) or
+        "<parent title> · N sentences"."""
+        _need(b, "from", "sentences")
+        parent = self._passage(b["from"])
+        split = records.read_split(self.paths, parent["text"], parent["text_v"])
+        if split is None:
+            raise ApiError("the text has no split")
+        ids = self._check_sentences(b["sentences"], split)
+        if not set(ids) <= set(parent.get("sentences") or []):
+            raise ApiError("the sentences must belong to the passage it is cut from")
+        title = b.get("title")
+        if not title:
+            title = passage_tools.cut_title(parent.get("title") or parent.get("name") or "", split, ids)
+        elif not isinstance(title, str):
+            raise ApiError("title must be text")
+        records.add_passage(self.paths, self._passage_name(), title, parent["text"], parent["text_v"], ids,
+                            parent["uid"])
+
+    def passage_rename(self, b):
+        """A title is not content: allowed also for a passage that a test uses."""
+        _need(b, "uid", "title")
+        self._passage(b["uid"])
+        if not isinstance(b["title"], str) or not b["title"].strip():
+            raise ApiError("title must be text")
+        records.set_line(self.paths.passages, b["uid"], {"title": b["title"].strip()})
 
     def add_passage(self, b):
         _need(b, "text", "sentences")
@@ -463,18 +520,67 @@ class Service:
             records.add_mark(self.paths, b["test"], b["request"], b["unit"], b["anchor"], b["value"], vs,
                              b.get("comment") or "")
 
-    # ------------------------------------------------------------ pair marks
+    # ------------------------------------------------------------ grades
+    def grade(self, b):
+        """One grade line of a reply: grade -1 / 0 / 1 / null, rank "best" / "worst" / null, comment.
+
+        A key that is absent keeps the reply's current value (as the page reads it); `rank` best forces grade 1,
+        worst forces grade -1; a new `grade` without `rank` keeps the rank only if it fits (best with 1, worst
+        with -1). Which reply holds the one best / worst is decided when reading."""
+        _need(b, "test", "request", "unit", "anchor")
+        self._test(b["test"])
+        reqs = records.requests_state(self.paths, b["test"])
+        if b["request"] not in reqs or reqs[b["request"]].get("deleted"):
+            raise ApiError("not a request of this test")
+        if b["unit"] not in ("s", "p"):
+            raise ApiError("bad unit")
+        now = ratings.own_state(ratings.read_grades(self.paths, b["test"], reqs), b["request"], b["unit"],
+                                b["anchor"])
+        grade, rank, comment = now["grade"], now["rank"], now["comment"]
+        if "grade" in b:
+            grade = b["grade"]
+            if isinstance(grade, bool) or grade not in records.GRADES:
+                raise ApiError("bad grade")
+            if "rank" not in b and (rank, grade) not in ((None, grade), ("best", 1), ("worst", -1)):
+                rank = None
+        if "rank" in b:
+            rank = b["rank"]
+            if rank not in records.RANKS:
+                raise ApiError("bad rank")
+        if "comment" in b:
+            comment = b["comment"]
+            if not isinstance(comment, str):
+                raise ApiError("comment must be text")
+        records.add_grade(self.paths, b["test"], b["request"], b["unit"], b["anchor"], grade, rank, comment)
+
+    # ------------------------------------------------------------ comparisons
+    def _request_anywhere(self, uid):
+        """(test uid, request state) of a request of any live test, or None."""
+        for test in records.read_state(self.paths.tests_file)[0].values():
+            if test.get("deleted"):
+                continue
+            req = records.requests_state(self.paths, test["uid"]).get(uid)
+            if req is not None and not req.get("deleted"):
+                return test["uid"], req
+        return None
+
     def pair(self, b):
+        """A comparison of reply `a` (of `test`) with `b` = a request uid (same or another test) or "reference";
+        score -2..2 or "clear". An old mark against the reference that this replaces is cleared."""
         _need(b, "test", "a", "b", "unit", "anchor", "score")
         self._test(b["test"])
         a, other, score = b["a"], b["b"], b["score"]
         if a == other:
             raise ApiError("a reply cannot be compared with itself")
         reqs = records.requests_state(self.paths, b["test"])
-        if a not in reqs or other not in reqs:
+        if a not in reqs:
             raise ApiError("not a request of this test")
-        if reqs[a].get("arm", 0) == reqs[other].get("arm", 0):
-            raise ApiError("both replies are of the same model")
+        if other != records.REFERENCE:
+            if other in reqs:
+                if reqs[a].get("arm", 0) == reqs[other].get("arm", 0):
+                    raise ApiError("both replies are of the same model")
+            elif self._request_anywhere(other) is None:
+                raise ApiError("unknown reply to compare with")
         if b["unit"] not in ("s", "p"):
             raise ApiError("bad unit")
         if score != "clear" and (isinstance(score, bool) or not isinstance(score, int)
@@ -494,6 +600,16 @@ class Service:
             records.set_line(path, same[0]["uid"], {"a": a, "b": other, "score": score, "blind": blind})
         else:
             records.add_pair(self.paths, b["test"], a, other, b["unit"], b["anchor"], score, blind)
+        if other == records.REFERENCE:
+            marks = records.marks_state(self.paths, b["test"])
+            for m in ratings.live_marks_vs_reference(marks, a, b["unit"], b["anchor"]):
+                if m.get("comment"):  # keep the old comment alive as the grade comment before the mark goes
+                    now = ratings.own_state(ratings.read_grades(self.paths, b["test"], reqs, marks), a, b["unit"],
+                                            b["anchor"])
+                    if not now["comment"] or now["comment"] == m["comment"]:
+                        records.add_grade(self.paths, b["test"], a, b["unit"], b["anchor"], now["grade"],
+                                          now["rank"], m["comment"])
+                records.delete_line(self.paths.marks_file(b["test"]), m["uid"], "cleared")
 
     # ------------------------------------------------------------ life
     def ping(self, b):

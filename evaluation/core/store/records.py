@@ -19,6 +19,9 @@ OPS = ("add", "set", "retire", "restore", "delete", "undelete", "move", "replace
 LABELS = ("private", "public")
 MARK_VALUES = ("better", "worse", "none")
 PAIR_SCORES = (-2, -1, 0, 1, 2)
+GRADES = (-1, 0, 1, None)
+RANKS = ("best", "worst", None)
+REFERENCE = "reference"   # `b` of a comparison with the reference text
 TEST_STATES = ("new", "queued", "running", "paused", "done", "failed")
 RESULT_STATUSES = ("ok", "cut", "empty", "error", "lost")
 DICT_MERGE_FIELDS = ("notes",)
@@ -185,18 +188,53 @@ def _write_version(paths, uid, version, source, reference, split):
     return sha256_text(src), sha256_text(ref)
 
 
+META_FIELDS = ("source_author", "source_links", "reference_author", "reference_links")
+
+
+def clean_meta(meta):
+    """Only the known author / links fields, checked: author = text, links = list of texts (blanks dropped)."""
+    out = {}
+    for key, value in (meta or {}).items():
+        if key not in META_FIELDS:
+            raise ValueError("unknown field %r" % (key,))
+        if key.endswith("_author"):
+            if value is None:
+                value = ""
+            if not isinstance(value, str):
+                raise ValueError("%s must be text" % key)
+            out[key] = value.strip()
+        else:
+            if value is None:
+                value = []
+            if not isinstance(value, (list, tuple)) or not all(isinstance(x, str) for x in value):
+                raise ValueError("%s must be a list of links" % key)
+            out[key] = [x.strip() for x in value if x.strip()]
+    return out
+
+
 def add_text(paths, name, src_lang, tgt_lang, source, reference, label_source="private",
-             label_reference="private", split=None, origin=""):
-    """Create a text (version 1). Files first, then the record. Returns the uid."""
+             label_reference="private", split=None, origin="", meta=None):
+    """Create a text (version 1). Files first, then the record. Returns the uid.
+
+    `meta` = optional author / links of each half (`META_FIELDS`)."""
     _check_label(label_source)
     _check_label(label_reference)
+    meta = clean_meta(meta)
     uid = new_ulid()
     sha_s, sha_r = _write_version(paths, uid, 1, source, reference, split)
-    add_line(paths.text_file(uid), {"name": name, "src_lang": src_lang, "tgt_lang": tgt_lang,
-                                    "label_source": label_source, "label_reference": label_reference,
-                                    "version": 1, "sha_source": sha_s, "sha_reference": sha_r,
-                                    "origin": origin}, uid=uid)
+    add_line(paths.text_file(uid), dict({"name": name, "src_lang": src_lang, "tgt_lang": tgt_lang,
+                                         "label_source": label_source, "label_reference": label_reference,
+                                         "version": 1, "sha_source": sha_s, "sha_reference": sha_r,
+                                         "origin": origin}, **meta), uid=uid)
     return uid
+
+
+def set_text_meta(paths, uid, meta):
+    """Change author / links of a text (only the fields given)."""
+    meta = clean_meta(meta)
+    if not meta:
+        raise ValueError("nothing to change")
+    return set_line(paths.text_file(uid), uid, meta)
 
 
 def add_text_version(paths, uid, source, reference, split=None, origin=None):
@@ -353,8 +391,39 @@ def marks_state(paths, test_uid):
     return read_state(paths.marks_file(test_uid))[0]
 
 
+def replaced_uids(requests):
+    """Uids of requests superseded by a rerun (another request names them in `replaces`)."""
+    return {r.get("replaces") for r in requests.values() if r.get("replaces")}
+
+
+def live_request_uids(requests):
+    """Requests of a test that count for ratings: not deleted and not replaced by a rerun."""
+    gone = replaced_uids(requests)
+    return {uid for uid, r in requests.items() if not r.get("deleted") and uid not in gone}
+
+
+def add_grade(paths, test_uid, request, unit, anchor, grade, rank=None, comment=""):
+    """One line of the grade history of a reply. The latest line per (request, unit, anchor) is the
+    reply's own state; which rank counts is decided when reading (see ratings.py)."""
+    if unit not in ("s", "p"):
+        raise ValueError("unit must be 's' or 'p'")
+    if grade not in GRADES or isinstance(grade, bool):
+        raise ValueError("grade must be one of %r" % (GRADES,))
+    if rank not in RANKS:
+        raise ValueError("rank must be one of %r" % (RANKS,))
+    if rank == "best":
+        grade = 1
+    elif rank == "worst":
+        grade = -1
+    if not isinstance(comment, str):
+        raise ValueError("comment must be text")
+    return add_line(paths.grades_file(test_uid), {"request": request, "unit": unit, "anchor": anchor,
+                                                  "grade": grade, "rank": rank, "comment": comment})["uid"]
+
+
 def add_pair(paths, test_uid, a, b, unit, anchor, score, blind=False):
-    """Pair mark: reply `a` against reply `b` of one test; positive score = `a` is better."""
+    """Comparison of reply `a` (of this test) against `b` = a request uid (same or another test) or
+    "reference"; positive score = `a` is better."""
     if unit not in ("s", "p"):
         raise ValueError("unit must be 's' or 'p'")
     if isinstance(score, bool) or score not in PAIR_SCORES:

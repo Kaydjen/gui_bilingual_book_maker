@@ -7,6 +7,7 @@
       "models":  [{"uid","name","host","model","defaults":{...},"limits":{...}}],
       "prompts": [{"uid","name","from","text"}],
       "texts":   [{"uid","name","src_lang","tgt_lang","label_source","label_reference","version","origin",
+                   "source_author","source_links","reference_author","reference_links",
                    "versions": {"<n>": {"source": [paragraph], "reference": [paragraph],
                                         "split": {"splitter","source","reference"} | None,
                                         "pairs": [{"p", "pairs": [{"id","source","reference"}] | "whole"}],
@@ -16,11 +17,19 @@
       "tests":   [{"uid","name","arms":[{"model": model uid,"settings"}],"prompt","passages":[uid],"repeats","state","notes",
                    "rerun_cut": {request uid: max tokens},
                    "requests": [folded request lines WITHOUT response_raw, "arm" (0 when absent), plus "replaced": bool],
-                   "marks":    [{"uid","request","unit","anchor","value","vs","comment"}],
-                   "pairs":    [{"uid","a","b","unit","anchor","score","blind"}],
-                   "summary":  summary.test_summary(...) of the whole test,
+                   "marks":    [{"uid","request","unit","anchor","value","vs","comment"}]   (old marks, legacy),
+                   "pairs":    [{"uid","a","b","unit","anchor","score","blind"}]   (raw live pair lines),
+                   "grades":   [{"request","unit","anchor","grade": -1|0|1|null,"rank": "best"|"worst"|null,"comment"}]
+                               (resolved: one best / worst per unit+anchor among live requests; old mark comments
+                               fill in empty comments),
+                   "comparisons": [{"uid","test","a","b": request uid | "reference","unit","anchor","score": -2..2,
+                               "blind","from_mark": bool}]  (pairs + old better/worse marks vs reference as +1 / -1),
+                   "summary":  summary.test_summary(...) of the whole test (keys: requests, ms, tokens_*, neurons, marks
+                               (legacy), marks_by_vs, grades {like, so_so, dislike, best, worst},
+                               score_ref {mean, n}, capacity),
                    "arm_summaries": [summary.test_summary(...) of the requests and marks of each arm]}],
-      "compare": {"by_model": {model uid: mark counts}, "by_prompt": {prompt uid: mark counts}},
+      "compare": {"by_model": {model uid: mark counts}, "by_prompt": {prompt uid: mark counts},
+                  "grades_by_model": {model uid: grade counts}, "grades_by_prompt": {prompt uid: grade counts}},
       "queue":   [test uid]                       (absent when readonly)
       "journal": last 200 journal lines,
       "status":  {"running": {"test","request"} | null, "paused": bool, "paused_reason": str,
@@ -33,7 +42,7 @@ Deleted records are left out. `response_raw` is not in the bundle (large): GET /
 A data/-shaped root (the public export) is read with readonly=True: same shape without queue and status.
 """
 from ..experiments.e0 import summary
-from ..store import records
+from ..store import ratings, records
 from ..store.paths import Paths
 from ..text import pair
 
@@ -92,6 +101,8 @@ def _texts(paths, problems):
             continue
         item = {k: st.get(k) for k in ("uid", "name", "src_lang", "tgt_lang", "label_source", "label_reference",
                                        "version", "origin")}
+        for key in records.META_FIELDS:
+            item[key] = st.get(key) or ([] if key.endswith("_links") else "")
         item["versions"] = _text_versions(paths, uid, st, problems)
         out.append(item)
     return out
@@ -99,7 +110,7 @@ def _texts(paths, problems):
 
 def _requests(paths, test_uid, problems):
     states = _read(paths.requests_file(test_uid), problems)
-    replaced = {r.get("replaces") for r in states.values() if r.get("replaces")}
+    replaced = records.replaced_uids(states)
     out = []
     for uid, r in states.items():
         item = {k: v for k, v in r.items() if k not in HEAVY}
@@ -147,10 +158,16 @@ def bundle(paths, readonly=False, hosts=None, host_models=None, runtime=None):
     compare_items = []
     for st in _live(_read(paths.tests_file, problems)):
         reqs = _requests(paths, st["uid"], problems)
+        marks_all = _read(paths.marks_file(st["uid"]), problems)
+        pairs_all = _read(paths.pairs_file(st["uid"]), problems)
         marks = [{k: m.get(k) for k in ("uid", "request", "unit", "anchor", "value", "vs", "comment")}
-                 for m in _live(_read(paths.marks_file(st["uid"]), problems))]
+                 for m in _live(marks_all)]
         pairs = [{k: p.get(k) for k in ("uid", "a", "b", "unit", "anchor", "score", "blind")}
-                 for p in _live(_read(paths.pairs_file(st["uid"]), problems))]
+                 for p in _live(pairs_all)]
+        req_states = _read(paths.requests_file(st["uid"]), [])
+        _read(paths.grades_file(st["uid"]), problems)
+        grades = ratings.read_grades(paths, st["uid"], req_states, marks_all)
+        comparisons = ratings.read_comparisons(paths, st["uid"], pairs_all, marks_all)
         arms = records.arms_of(st)
         arm_of_request = {r["uid"]: r["arm"] for r in reqs}
         by_arm = []
@@ -158,19 +175,25 @@ def bundle(paths, readonly=False, hosts=None, host_models=None, runtime=None):
             model = model_by_uid.get(arm["model"]) or {}
             arm_reqs = [r for r in reqs if r["arm"] == i]
             arm_marks = [m for m in marks if arm_of_request.get(m["request"], 0) == i]
+            arm_grades = [g for g in grades if arm_of_request.get(g["request"], 0) == i]
+            arm_comps = [c for c in comparisons if arm_of_request.get(c["a"], 0) == i]
             by_arm.append({"model": arm["model"], "prompt": st.get("prompt"), "marks": arm_marks,
+                           "grades": arm_grades,
                            "summary": summary.test_summary(arm_reqs, arm_marks, passage_by_uid, model,
-                                                           getattr(host_objs.get(model.get("host")), "limit_kind", None))})
+                                                           getattr(host_objs.get(model.get("host")), "limit_kind", None),
+                                                           grades=arm_grades, comparisons=arm_comps)})
         if len(arms) == 1:
             whole = by_arm[0]["summary"]
         else:
-            whole = summary.test_summary(reqs, marks, passage_by_uid, {}, None, mixed=True)
+            whole = summary.test_summary(reqs, marks, passage_by_uid, {}, None, mixed=True, grades=grades,
+                                         comparisons=comparisons)
         compare_items.extend(by_arm)
         tests.append({
             "uid": st["uid"], "name": st.get("name"), "arms": arms,
             "prompt": st.get("prompt"), "passages": st.get("passages"), "repeats": st.get("repeats"),
             "state": st.get("state"), "notes": st.get("notes") or {}, "rerun_cut": st.get("rerun_cut") or {},
-            "requests": reqs, "marks": marks, "pairs": pairs, "summary": whole,
+            "requests": reqs, "marks": marks, "pairs": pairs, "grades": grades, "comparisons": comparisons,
+            "summary": whole,
             "arm_summaries": [a["summary"] for a in by_arm],
         })
     journal = records.load_lines(paths.journal).records[-JOURNAL_TAIL:]
@@ -182,7 +205,9 @@ def bundle(paths, readonly=False, hosts=None, host_models=None, runtime=None):
         "experiment": ({k: v for k, v in exp_states[0].items() if k not in ("lines",)} if exp_states else None),
         "tests": tests,
         "compare": {"by_model": summary.marks_by_key(compare_items, "model"),
-                    "by_prompt": summary.marks_by_key(compare_items, "prompt")},
+                    "by_prompt": summary.marks_by_key(compare_items, "prompt"),
+                    "grades_by_model": summary.grades_by_key(compare_items, "model"),
+                    "grades_by_prompt": summary.grades_by_key(compare_items, "prompt")},
         "journal": journal, "problems": problems,
     }
     if not readonly:
