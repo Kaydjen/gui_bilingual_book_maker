@@ -1,0 +1,126 @@
+"""Aggregates of E0 over plain data (no files, no server): used by the server bundle and by the static build.
+
+Inputs are folded record states (dicts), as the bundle carries them:
+  requests: list of request dicts (status, finish, ms, tokens_in/out/reasoning, neurons, passage, ...)
+  marks:    list of mark dicts (value, vs, ...), deleted ones already left out
+  passages: {passage uid: {"sentences": [...]}}
+  model:    {"host", "limits": {...}}
+"""
+
+DROP_BELOW = 4000
+FINAL = ("ok", "cut", "empty", "error")
+STATUSES = ("ok", "cut", "empty", "error", "lost", "sent")
+MARK_VALUES = ("better", "worse", "none")
+NO_LIMIT = "no limit typed"
+
+
+def _avg(values):
+    return sum(values) / len(values) if values else None
+
+
+def _num(value):
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def _stat(requests, key):
+    values = [v for v in (_num(r.get(key)) for r in requests) if v is not None]
+    if not values:
+        return {"avg": None, "min": None, "max": None, "sum": 0, "n": 0}
+    return {"avg": sum(values) / len(values), "min": min(values), "max": max(values), "sum": sum(values),
+            "n": len(values)}
+
+
+def mark_counts(marks):
+    """{"better": n, "worse": n, "none": n}"""
+    out = {v: 0 for v in MARK_VALUES}
+    for m in marks:
+        if m.get("value") in out:
+            out[m["value"]] += 1
+    return out
+
+
+def marks_by_vs(marks):
+    """{vs: counts} (vs = "reference" or a test uid)."""
+    groups = {}
+    for m in marks:
+        groups.setdefault(m.get("vs") or "reference", []).append(m)
+    return {vs: mark_counts(items) for vs, items in sorted(groups.items())}
+
+
+def marks_by_key(tests, key):
+    """Mark counts grouped by `key` ("model" or "prompt") of the test the marks belong to.
+
+    `tests`: [{"model":..., "prompt":..., "marks": [...]}]. Returns {uid: {"better":..,"worse":..,"none":..}}.
+    """
+    groups = {}
+    for t in tests:
+        groups.setdefault(t.get(key), []).extend(t.get("marks") or [])
+    return {uid: mark_counts(items) for uid, items in groups.items()}
+
+
+def capacity(requests, passages, model, limit_kind=None):
+    """Sentences per day by the requests that ended with finish "stop"; cut ones (not yet replaced) are only counted."""
+    limits = (model or {}).get("limits") or {}
+    cut = sum(1 for r in requests if r.get("status") == "cut" and not r.get("replaced"))
+    good = [r for r in requests if r.get("status") == "ok" and r.get("finish") == "stop"]
+    kind = limit_kind or ("neurons_day" if (model or {}).get("host") == "cloudflare" else "requests_day")
+    out = {"per_day": None, "reason": None, "drop": False, "drop_reason": None, "cut": cut,
+           "counted": len(good), "kind": kind}
+    if not good:
+        out["reason"] = "no finished request yet"
+        return out
+    per_request = _avg([len(passages.get(r.get("passage"), {}).get("sentences") or []) for r in good])
+    out["sentences_per_request"] = per_request
+    if kind == "neurons_day":
+        limit = _num(limits.get("neurons_day"))
+        neurons = _avg([v for v in (_num(r.get("neurons")) for r in good) if v is not None])
+        if limit is None:
+            out["reason"] = NO_LIMIT
+        elif not neurons:
+            out["reason"] = "no neurons recorded"
+        else:
+            out["per_day"] = limit / neurons * per_request
+    else:
+        options = []
+        rpd, tpd = _num(limits.get("rpd")), _num(limits.get("tpd"))
+        if rpd is not None:
+            options.append(rpd * per_request)
+        if tpd is not None:
+            totals = [sum(_num(r.get(k)) or 0 for k in ("tokens_in", "tokens_out", "tokens_reasoning")) for r in good]
+            avg_tokens = _avg(totals)
+            if avg_tokens:
+                options.append(tpd / avg_tokens * per_request)
+        if options:
+            out["per_day"] = min(options)
+        else:
+            out["reason"] = NO_LIMIT if rpd is None and tpd is None else "no tokens recorded"
+    if out["per_day"] is not None and out["per_day"] < DROP_BELOW:
+        out["drop"] = True
+        out["drop_reason"] = "below %d sentences a day (%d)" % (DROP_BELOW, out["per_day"])
+    return out
+
+
+def mixed_capacity(requests):
+    """Capacity of a test with several models: not one number (see the summary of each arm)."""
+    cut = sum(1 for r in requests if r.get("status") == "cut" and not r.get("replaced"))
+    return {"per_day": None, "reason": "several models: see each model", "drop": False, "drop_reason": None,
+            "cut": cut, "counted": 0, "kind": None}
+
+
+def test_summary(requests, marks, passages, model, limit_kind=None, mixed=False):
+    done = [r for r in requests if r.get("status") in FINAL]
+    by_status = {s: 0 for s in STATUSES}
+    for r in requests:
+        if r.get("status") in by_status:
+            by_status[r["status"]] += 1
+    return {
+        "requests": by_status,
+        "ms": _stat(done, "ms"),
+        "tokens_in": _stat(done, "tokens_in"),
+        "tokens_out": _stat(done, "tokens_out"),
+        "tokens_reasoning": _stat(done, "tokens_reasoning"),
+        "neurons": _stat(done, "neurons"),
+        "marks": mark_counts(marks),
+        "marks_by_vs": marks_by_vs(marks),
+        "capacity": mixed_capacity(requests) if mixed else capacity(requests, passages, model, limit_kind),
+    }
