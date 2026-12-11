@@ -1,0 +1,313 @@
+# EvalHub data schema (version 1)
+
+This file describes every file the hub writes and every field of every record. A test
+(`tests/test_eval_schema_doc.py`) runs the real writers and fails when a field they write is not
+listed here, so keep this file in step with the code. Each file has a heading that names it; the
+fields are listed under that heading in backticks.
+
+## Rules
+
+- All data is plain text, UTF-8, LF line ends. `*.jsonl` = one JSON object per line.
+- Files are only created or appended to. A line is never rewritten, a file is never renamed or deleted
+  by the hub (the one exception is the export, which rebuilds `data/` as a whole).
+- The state of a record is the fold of its lines in file order: for each `uid`, later fields win
+  (the `notes` object is merged key by key); `retire` / `restore` flip a retired flag; `delete` marks it
+  deleted. The history stays in the file.
+- Timestamps are UTC ISO text with milliseconds: `2026-12-10T09:27:29.210Z`.
+- `uid` is a ULID (26 characters, sortable by creation time). A text folder is named by its text uid,
+  a test folder by its test uid.
+- A line that cannot be parsed (a torn last line after a crash) is reported as a problem and skipped.
+
+### Common fields of every JSONL line
+
+| field | meaning |
+|---|---|
+| `v` | schema version of this line (integer, now 1) |
+| `uid` | the record this line is about |
+| `at` | when the line was written |
+| `op` | what the line does, see Ops below |
+| `reason` | only on `delete` and `retire`: why (free text; may be empty) |
+
+### Ops
+
+| op | meaning |
+|---|---|
+| `add` | creates the record with its first fields |
+| `set` | changes some fields (only the fields present) |
+| `retire` | hides the record from pickers, keeps it (`reason`) |
+| `restore` | undoes a retire |
+| `delete` | marks the record deleted (`reason` is optional and may be empty); the line history stays |
+| `undelete` | undoes a delete (tests and passages; the Undo of the page); the delete `reason` is dropped from the state |
+| `move` | queue only: moves a test inside the queue |
+| `replace` | a record replaced by another (reserved; no writer uses it yet) |
+
+### Sentence ids
+
+`p<i>.s<j>`: paragraph number from 1, sentence number from 1 inside that paragraph. A passage picks ids
+of the SOURCE split; a mark anchors on ids of the REFERENCE split (`p3.s2` for a sentence, `p3` for a
+whole paragraph). Source and reference sentences are paired by index inside a paragraph; a paragraph
+whose sentence counts differ is "whole" (only paragraph marks).
+
+### Version rules
+
+- Every line carries `v`. Readers upgrade old lines in memory (`evaluation/core/store/schema.py`,
+  `upgrade_line`); old lines on disk stay as written.
+- A new schema version needs, in one change: an upgrade function in `UPGRADES` of
+  `evaluation/core/store/schema.py` (`UPGRADES[N] = function(line of version N) -> line of version N+1`),
+  a frozen fixture `tests/evaluation_fixtures/v<N>/` written by the old code, and a section in this file
+  that says what changed.
+- Text content is versioned separately: a changed text is a new folder `v<N>/`, the old one is kept.
+
+## Files of private/
+
+`private/` is the only place the server writes data to. It is a git repository of its own and is
+never committed to the main repository.
+
+### `private/config.json`
+
+Plain JSON, written once by hand. Not a record file (no `v`, `uid`, `at`, `op`).
+
+| field | meaning |
+|---|---|
+| `cloudflare_credentials` | path of a JSON file with `YOUR_API_TOKEN` and `YOUR_ACCOUNT_ID` |
+| `google_settings` | path of the app's `settings.json` that holds the Google key pool |
+| `remote` | git url that `private/` is pushed to; empty = no push |
+| `google_pace` | optional: Google requests per minute for the whole key pool (default 5) |
+| `google_rpm` | optional: per-key per-minute cap (default: the value the key pool learned) |
+
+### `private/models.jsonl`
+
+| field | meaning |
+|---|---|
+| `name` | display name, for example `gpt-oss-120b` |
+| `host` | provider id: `cloudflare`, `google`, or the id of any file in `core/hosts/` |
+| `model` | the provider's own model id |
+| `defaults` | object: default settings of this model (keys depend on the host) |
+| `limits` | object: daily limits you typed, any of `neurons_day`, `rpd`, `tpd`, `rpm` (numbers) |
+
+### `private/prompts.jsonl`
+
+| field | meaning |
+|---|---|
+| `name` | `P1`, `P2`, ... |
+| `from` | uid of the prompt this one was copied from, or null |
+| `text` | the system prompt |
+
+### `private/texts/<uid>/text.jsonl`
+
+One record per text; every new version or label change is a `set` line.
+
+| field | meaning |
+|---|---|
+| `name` | display name |
+| `src_lang` | language code of the source, for example `en` |
+| `tgt_lang` | language code of the reference, for example `ru` |
+| `label_source` | `private` or `public`: may the source half leave this machine |
+| `label_reference` | `private` or `public`: the same for the reference half |
+| `version` | current version number (integer from 1) |
+| `sha_source` | SHA-256 of `v<version>/source.txt` |
+| `sha_reference` | SHA-256 of `v<version>/reference.txt` |
+| `origin` | free note: where the text comes from |
+
+A text whose file no longer matches its recorded hash is refused when read.
+
+### `private/texts/<uid>/v<N>/source.txt` and `reference.txt`
+
+The two halves of version N. Paragraphs separated by one empty line, UTF-8, LF, one final newline.
+Created once, never changed.
+
+### `private/texts/<uid>/v<N>/split.json`
+
+Plain JSON, written once with the version. Not a record file.
+
+| field | meaning |
+|---|---|
+| `v` | schema version (1) |
+| `splitter` | name and version of the sentence splitter, for example `split@1` |
+| `source` | list of paragraphs, each a list of sentences of the source |
+| `reference` | the same for the reference |
+
+### `private/passages.jsonl`
+
+A passage is a chosen set of source sentences of one text version.
+
+| field | meaning |
+|---|---|
+| `name` | short name: `A`, `B`, ..., `Z`, `A2`, ... |
+| `title` | free title |
+| `from` | uid of the passage this one was copied from, or null |
+| `text` | uid of the text |
+| `text_v` | version of the text the sentences belong to |
+| `sentences` | list of source sentence ids in text order |
+| `retired` | boolean, false when created (retire and restore lines flip the folded state) |
+
+A passage that no live test uses can be edited: a `set` line changes its `title` and/or `sentences`.
+A passage that a test lists cannot be edited or deleted.
+
+### `private/experiments/e0/experiment.jsonl`
+
+One record, the question of the experiment.
+
+| field | meaning |
+|---|---|
+| `question` | what the experiment wants to learn |
+| `wanted_texts` | list of free text: which texts are wanted |
+
+### `private/experiments/e0/tests.jsonl`
+
+A test = arms + prompt + passages + repeats. An arm is one model with its settings (1 to 8 arms, so one test
+can compare several models on the same passages and prompt). It expands into one request per arm, per passage,
+per repeat, in that order.
+
+| field | meaning |
+|---|---|
+| `name` | the test number as text: `1`, `2`, ... |
+| `arms` | list of 1 to 8 objects `{"model": <uid of the model>, "settings": {...}}`; the settings are as they will be sent (host defaults, overlaid by the model's defaults, overlaid by the arm's own) |
+| `model`, `settings` | old lines only (written before arms existed): a line with these and no `arms` is read as one arm; the file is not rewritten |
+| `prompt` | uid of the prompt |
+| `passages` | list of passage uids |
+| `repeats` | how many times each passage is sent (integer, at least 1) |
+| `state` | `new`, `queued`, `running`, `paused`, `done` or `failed` |
+| `notes` | object: your notes by field name (merged key by key) |
+| `rerun_cut` | object: uid of a cut request mapped to the output-token limit its rerun will use |
+
+### `private/experiments/e0/tests/<test uid>/requests.jsonl`
+
+One "sent" line per request, written BEFORE the call, then a result line for the same `uid`.
+A "sent" line without a result after a restart becomes a result with status `lost`.
+
+#### sent line (`op` add)
+
+| field | meaning |
+|---|---|
+| `name` | `<test>.<passage>.<repeat>`, for example `12.A.1`; for a test with several arms `<test>.m<arm>.<passage>.<repeat>`, for example `12.m2.A.1` (m is the arm number from 1) |
+| `arm` | index of the arm of the test this request belongs to, from 0 (absent on old lines = 0) |
+| `passage` | uid of the passage |
+| `repeat` | repeat number from 1 |
+| `host` | provider id |
+| `model` | the provider's model id |
+| `settings_sent` | object: the settings actually sent |
+| `builder` | request builder and its version, for example `e0-builder@1` (a rerun needs the same one) |
+| `request` | the exact request body, never with a key |
+| `sha_passage` | SHA-256 of the user text built from the passage |
+| `status` | `sent` |
+| `replaces` | uid of the cut request this one reruns (written as a `set` line right after, only for reruns) |
+
+#### result line (`op` set)
+
+| field | meaning |
+|---|---|
+| `status` | `ok`, `cut` (the answer was cut by the token limit), `empty`, `error`, or `lost` |
+| `request` | the body as the host reports it sent |
+| `reply` | the answer text |
+| `reply_split` | the answer split into sentences: list of paragraphs, each a list of sentences |
+| `finish` | why the answer ended: `stop`, `length`, `unknown`, `blocked:<reason>` or the provider's own |
+| `tokens_in` | input tokens (null when unknown) |
+| `tokens_out` | output tokens (null when unknown) |
+| `tokens_reasoning` | reasoning tokens (null when the provider does not say) |
+| `neurons` | Cloudflare cost units (null for other hosts) |
+| `ms` | duration of the call in milliseconds |
+| `retries` | how many times the call was retried after a minute limit |
+| `error` | text of the error (status `error` or `lost`) |
+| `model_version` | the model version the provider reports |
+| `response_raw` | the whole parsed response body |
+
+### `private/experiments/e0/tests/<test uid>/marks.jsonl`
+
+Your ratings of a reply against the reference or against another test.
+
+| field | meaning |
+|---|---|
+| `request` | uid of the rated request |
+| `unit` | `s` (sentence) or `p` (paragraph) |
+| `anchor` | `p3.s2` or `p3`, ids of the REFERENCE split |
+| `value` | `better`, `worse` or `none` |
+| `vs` | `reference` or the uid of another test |
+| `comment` | free text |
+
+Clearing a mark is a `delete` line with the reason `cleared`.
+
+### `private/experiments/e0/tests/<test uid>/pairs.jsonl`
+
+Your ratings of one reply against another reply of the same test (two models side by side).
+
+| field | meaning |
+|---|---|
+| `a` | uid of the rated request |
+| `b` | uid of the request it is compared with (of another model of the same test) |
+| `unit` | `s` (sentence) or `p` (paragraph) |
+| `anchor` | `p3.s2` or `p3`, ids of the REFERENCE split |
+| `score` | `-2`, `-1`, `0`, `1` or `2`; positive means `a` is better than `b`, negative means worse |
+| `blind` | `true` if the models were hidden when the rating was given |
+
+There is one live record per pair of replies (in either order), unit and anchor. A new score for the same
+pair replaces it: a `set` line writes `a`, `b`, `score` and `blind`, so the stored order becomes the new one.
+Clearing a rating is a `delete` line with the reason `cleared`.
+
+### `private/experiments/e0/journal.jsonl`
+
+What happened to the tests: finished, failed, limits, pauses, write errors, git and export problems.
+
+| field | meaning |
+|---|---|
+| `test` | uid of the test the event is about, or empty |
+| `event` | short name, for example `done`, `failed`, `day_limit`, `throttled`, `app_busy`, `request_error`, `write_error`, `push_failed`, `export_leak` |
+| `detail` | free text |
+
+### `private/state/queue.jsonl`
+
+The waiting list of tests. The live queue is the replay of all lines. Not exported, not committed
+(`private/.gitignore` lists `state/`).
+
+| field | meaning |
+|---|---|
+| `test` | uid of the test |
+| `after` | on a `move` line: uid of the test it goes behind, or null for the front |
+
+`op` is `add` (join), `move` (reorder) or `delete` (leave; `reason` is `removed`).
+
+### `private/state/lock.json`
+
+Plain JSON that says which server owns this folder. Not data, not committed.
+
+| field | meaning |
+|---|---|
+| `pid` | process id of the server (0 when released) |
+| `port` | port of the page (0 when released) |
+| `started` | when the server started, UTC |
+
+### Other files of `private/`
+
+- `private/.git/`, `private/.gitattributes` (`* text eol=lf`), `private/.gitignore` (`state/`): the git repository.
+
+## Files of data/
+
+`data/` is generated from `private/` by the export and committed by the owner; do not edit it by hand.
+It has the same tree as `private/` (without `config.json` and `state/`) and the same files with the
+same fields, with these differences.
+
+- A text with a private half is listed under the name `private text`; it has no `origin`, no hash of
+  the private half, and no files of that half (a public half is still exported). A text with both halves
+  private has only its `text.jsonl`. `split.json` of an exported version holds only the exported halves.
+- A passage of a private source has the title `private passage`.
+- A request line of a passage of a private-source text keeps numbers only (`name`, `passage`, `repeat`,
+  `host`, `model`, `settings_sent`, `builder`, `status`, `finish`, `tokens_in`, `tokens_out`,
+  `tokens_reasoning`, `neurons`, `ms`, `retries`, `model_version`, `replaces`). It has no `request`,
+  `reply`, `reply_split`, `response_raw`, and it gets one extra field, `private`, set to `true`.
+- A test that touches a private text loses its `notes`; its marks lose their `comment`.
+- Before writing, every sentence of 25 characters or more of every private half and of every private
+  reply is searched in all exported bytes. One hit stops the export and leaves `data/` as it was.
+- The export is deterministic: the same `private/` always gives byte-identical files. It also writes
+  `data/README.md`.
+
+### `data/README.md`
+
+Plain text, generated; explains the files above for a reader of the public repository.
+
+## Files of dist/
+
+`dist/` is generated by `python -m evaluation.core.build` (not committed, not edited by hand): a copy of
+`core/site/` where `index.html` carries `data-static="1"` on the `<html>` tag, plus `bundle.json`.
+`bundle.json` is the read-only bundle of `data/` (the same shape the page gets from the server, without
+`queue` and `status`, `"readonly": true`; keys are listed in `core/server/bundle.py`), written with
+sorted keys, so an unchanged `data/` gives identical bytes. A failed build leaves the previous `dist/` as it was.
