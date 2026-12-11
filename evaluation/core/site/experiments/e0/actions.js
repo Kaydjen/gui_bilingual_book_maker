@@ -126,6 +126,7 @@ function pulseRun(){
 }
 function afterRender(){
  pulseRun();
+ {const x=document.querySelector(".rni");if(x&&document.activeElement!==x)x.focus()}
  mdlMore();
  {const x=document.querySelector('#mdl textarea[data-f="ptext"]');if(x)ptFit(x)}
  if(fitColumns())return;
@@ -228,6 +229,8 @@ function act(a,d,el,ev){
   case "addtext":if(RO())return true;S.m=null;S.tx=newTx(null);render();return true;
   case "txl":S.tx[d.half==="source"?"label_source":"label_reference"]=d.v;render();return true;
   case "txadd":addText();return true;
+  case "txla":{const h=d.half+"_links";S.tx[h]=S.tx[h].concat("");render();const q=document.querySelectorAll('[data-txl="'+d.half+'"]');if(q.length)q[q.length-1].focus();return true}
+  case "txlx":{const h=d.half+"_links";S.tx[h]=S.tx[h].filter((_,i)=>i!==+d.i);render();return true}
  }
  /* the New test window */
  const f=S.m;if(!f)return false;
@@ -289,7 +292,6 @@ document.addEventListener("click",e=>{
  if(S.dd&&!e.target.closest(".cmpb")){S.dd=false;render()}
  if(S.m&&S.m.dd&&!e.target.closest(".mdm,.mchp")){S.m.dd=false;render()}
  if(S.m&&S.m.cp&&!e.target.closest(".cpm,[data-act=mcopy]")){S.m.cp=false;render()}
- if(S.ps&&S.ps.tdd&&!e.target.closest(".cmpb")){S.ps.tdd=false;render()}
 });
 document.addEventListener("contextmenu",e=>{
  if(!B||RO()||!e.target.closest)return;
@@ -305,8 +307,25 @@ document.addEventListener("contextmenu",e=>{
  if(a==="pcview"||a==="pcret"){d=Object.assign({},d,{uid:d.id});return psAct(a,d,ev)}
  return _a(a,d,el,ev);
 }}
+/* in-place rename of a passage title: Enter or leaving the field saves, Esc cancels */
+function renEnd(save,inp){
+ const uid=S.ren;if(!uid)return;
+ S.ren=null;
+ const p=X.passages[uid],v=(inp?inp.value:S.renv||"").trim();S.renv=null;
+ if(save&&p&&v&&v!==passTitle(p))post("/api/passage/rename",{uid,title:v});else render();
+}
+document.addEventListener("focusout",e=>{
+ if(!(B&&S.ren&&e.target.dataset&&e.target.dataset.ren))return;
+ const v=e.target.value;
+ /* a redraw of the list takes the field away and puts it back: only a real leave saves */
+ setTimeout(()=>{const a=document.activeElement;if(S.ren&&!(a&&a.dataset&&a.dataset.ren)){S.renv=v;renEnd(true,null)}},0);
+});
 document.addEventListener("keydown",e=>{
  if(!B)return;
+ if(S.ren&&e.target.dataset&&e.target.dataset.ren){
+  if(e.key==="Enter"){e.preventDefault();renEnd(true,e.target);return}
+  if(e.key==="Escape"){e.preventDefault();e.stopPropagation();renEnd(false,e.target);return}
+ }
  const inField=e.target.closest&&e.target.closest("input,textarea");
  if(e.key==="Escape"){
   if(NC){ncClose();return}
@@ -341,6 +360,8 @@ document.addEventListener("input",e=>{
  }
  if(t.dataset.rk&&S.m){S.m.arms[S.m.cur].set[t.dataset.rk]=String(Math.round(+t.value*100)/100);render();return}
  if(t.dataset.tx&&S.tx){const T=S.tx;T[t.dataset.tx]=t.value;const ok=T.name.trim()&&T.source.trim()&&T.reference.trim();const b=document.querySelector("#mdl .mfoot .mpl");if(b){b.classList.toggle("off",!ok);b.dataset.act=ok?"txadd":"nop"}return}
+ if(t.dataset.ren&&S.ren){S.renv=t.value;return}
+ if(t.dataset.txl&&S.tx){S.tx[t.dataset.txl+"_links"][+t.dataset.i]=t.value;return}
  if(t.dataset.dr&&S.dl){S.dl.reason=t.value;return}
  if(t.dataset.pn&&S.ps){S.ps.title=t.value;S.ps.auto=t.value.trim()===""}
 });

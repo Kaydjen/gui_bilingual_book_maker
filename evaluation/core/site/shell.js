@@ -39,6 +39,7 @@ function nxSync(){
  if(!B)return;
  if(B.texts.length)nxSet("text");
  if(B.passages.length)nxSet("passage");
+ if(B.passages.some(p=>p.from))nxSet("cut");
  if(B.tests.some(t=>(t.state&&t.state!=="new")||(t.requests||[]).length))nxSet("run");
 }
 

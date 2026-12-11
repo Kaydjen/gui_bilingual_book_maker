@@ -17,8 +17,10 @@ function nextPassName(from){
 }
 function psInit(o){
  const par=o.from?X.passages[o.from]:o.edit?X.passages[o.edit]:null,tx=par?par.text:(o.text||(B.texts[0]&&B.texts[0].uid)||null);
- return {v:"new",uid:o.uid,from:o.from||null,edit:o.edit||null,text:tx,tv:o.edit&&par?par.text_v:null,ids:par?par.sentences.slice():[],title:par?par.title||"":"",auto:!(par&&par.title),tdd:false,last:null,lastP:null,ret:o.ret||null};
+ return {v:"new",uid:o.uid,from:o.from||null,edit:o.edit||null,cut:!!o.cut,text:tx,tv:(o.edit||o.cut)&&par?par.text_v:null,ids:par&&!o.cut?par.sentences.slice():[],title:par?par.title||"":"",auto:!(par&&par.title),last:null,lastP:null,ret:o.ret||null};
 }
+/* the sentences a pick screen offers: all of the text version, or only those of the passage a part is cut from */
+const psAllow=s=>s&&s.cut&&X.passages[s.from]?new Set(X.passages[s.from].sentences):null;
 const psCapOk=()=>!!(S.ps&&S.ps.ids.length&&S.ps.text);
 /* the text version a window works on: an edited passage keeps the version it was cut from */
 function psVerOf(s){const tx=textOf(s.text);return tx?(s.tv?tx.versions[String(s.tv)]||null:textVer(tx)):null}
@@ -39,49 +41,59 @@ function psAutoName(s){
 
 /* A target is what a click picks: one source sentence together with its reference sentence, or a whole paragraph
    (a paragraph whose sentences do not pair one to one). Both halves of a target carry the same data-tg. */
-function psRows(tx,ver,sel,ed){
+function psRows(tx,ver,sel,ed,allow){
  if(!ver||!ver.split)return `<p class="prose" style="text-align:center">This text version has no sentence split</p>`;
  const sp=ver.split,rows=[];
  sp.source.forEach((ss,i)=>{
-  const pn=i+1,ids=ss.map((_,j)=>"p"+pn+".s"+(j+1)),c=ids.filter(id=>sel.has(id)).length,st=c===0?"":c===ids.length?" all":" part";
+  const pn=i+1,all=ss.map((_,j)=>"p"+pn+".s"+(j+1)),ids=allow?all.filter(x=>allow.has(x)):all;
+  if(!ids.length)return;
+  const c=ids.filter(id=>sel.has(id)).length,st=c===0?"":c===ids.length?" all":" part";
   const pr=ver.pairs.find(x=>x.p===pn),whole=!pr||pr.pairs==="whole",rf=sp.reference[i]||[];
   const sn=(t,idl,tg,w)=>`<span class="sn${idl.every(x=>sel.has(x))?" in":""}" data-tg="${tg}" data-ids="${idl.join(" ")}"${w?' data-w="1"':""}>${esc(t)}</span>`;
-  const left=ss.map((s,j)=>whole?sn(s,ids,"p"+pn,1):sn(s,[ids[j]],ids[j])).join(" ");
-  const right=rf.map((s,j)=>whole||!ids[j]?sn(s,ids,"p"+pn,1):sn(s,[ids[j]],ids[j])).join(" ");
+  const left=ss.map((s,j)=>whole?sn(s,ids,"p"+pn,1):allow&&!allow.has(all[j])?"":sn(s,[all[j]],all[j])).filter(Boolean).join(" ");
+  const right=rf.map((s,j)=>whole||!all[j]?sn(s,ids,"p"+pn,1):allow&&!allow.has(all[j])?"":sn(s,[all[j]],all[j])).filter(Boolean).join(" ");
   const gut=ed?`<span class="pgut" data-act="psp" data-p="${pn}" data-tip="Paragraph ${pn}: click to pick or drop all of it. Shift-click picks a range of paragraphs.<br>Click a sentence to pick it together with its reference sentence."><i class="pbx">${TKI}</i></span>`:`<span class="pgut" data-tip="Paragraph ${pn} of the text">${pn}</span>`;
   rows.push(`<div class="prow${st}" data-p="${pn}">${gut}<div class="pl"><p class="pt">${left}</p></div><div class="pc"><p class="pt">${right}</p>${whole?`<span class="qw" data-tip="The sentences of this paragraph do not pair one to one with the reference, so it is picked and rated as a whole paragraph.">whole</span>`:""}</div></div>`);
  });
  return rows.join("");
 }
-const psReader=(tx,ver,sel,ed)=>`<div class="rd${ed?" ed":""}"><div class="chd"><span></span><span data-tip="The text to translate">Source</span><span data-tip="The human translation. Tests are compared with it.">Reference</span></div>${psRows(tx,ver,sel,ed)}</div>`;
+const psReader=(tx,ver,sel,ed,allow)=>`<div class="rd${ed?" ed":""}"><div class="chd"><span></span><span data-tip="The text to translate">Source</span><span data-tip="The human translation. Tests are compared with it.">Reference</span></div>${psRows(tx,ver,sel,ed,allow)}</div>`;
 function psMeta(tx,c,u,noSrc){
  return (noSrc?"":`<span data-tip="Where the text comes from">${esc(tx?tx.name:"")}${tx&&tx.origin?" · "+esc(tx.origin):""}</span>`)+`<span data-tip="Paragraphs that have a chosen sentence"><b>${c.paras}</b> ${c.paras===1?"paragraph":"paragraphs"}</span><span data-tip="Chosen sentences. A test sends these."><b>${c.n}</b> ${c.n===1?"sentence":"sentences"}</span>`+(u!=null?`<span data-tip="Tests that were made on this passage"><b>${u}</b> ${u===1?"test":"tests"}</span>`:"");
 }
-/* a quiet "+" after a section title */
-const plusB=(act,tip)=>`<span class="plus tp" data-act="${act}" data-tip="${aq(tip)}"><svg viewBox="0 0 12 12"><path d="M6 2.5v7M2.5 6h7"/></svg></span>`;
+const SCI='<svg viewBox="0 0 12 12" class="i12"><circle cx="3" cy="9.2" r="1.6"/><circle cx="9" cy="9.2" r="1.6"/><path d="M4.2 7.9L9.4 1.6M7.8 7.9L2.6 1.6"/></svg>';
+const TRI='<svg viewBox="0 0 12 12" class="i12"><path d="M2.3 3.4h7.4M4.7 3.4V2.2h2.6v1.2M3.5 3.4l.4 6.2h4.2l.4-6.2"/></svg>';
+const LKI='<svg viewBox="0 0 12 12" class="i12"><path d="M5 7l2-2M4.7 5.1L3.6 6.2a1.7 1.7 0 002.4 2.4l1.1-1.1M7.3 6.9l1.1-1.1A1.7 1.7 0 006 3.4L4.9 4.5"/></svg>';
 const pidTag=p=>passDup(p)?`<span class="pid" data-tip="Version ${aq(p.name)}${p.from&&X.passages[p.from]?", made from "+aq(X.passages[p.from].name):""}">${esc(p.name)}</span>`:"";
-function textsTable(){
- const th=(x,tip,c)=>`<th class="${c||""}"><span data-tip="${aq(tip)}">${x}</span></th>`;
- const lab=(tx,half)=>{const cur=tx["label_"+half];return RO()?`<span class="dim">${cur}</span>`:hseg([["private","private","Only you see this half. The public export leaves it out."],["public","public","This half goes into the public export."]],cur,"tlabel").replace(/data-act="tlabel"/g,`data-act="tlabel" data-text="${tx.uid}" data-half="${half}"`)};
- const rows=B.texts.map(tx=>{
-  const v=textVer(tx),np=v?v.source.length:0;
-  return `<tr><td class="zk"><div class="mc">${esc(tx.name)}</div></td><td><div class="mc">${esc(tx.src_lang)} → ${esc(tx.tgt_lang)}</div></td><td class="zr"><div class="mc">${np}</div></td><td><div class="mc">${lab(tx,"source")}</div></td><td><div class="mc">${lab(tx,"reference")}</div></td></tr>`;
- }).join("");
- return `<div class="gtt">Texts${RO()?"":plusB("addtext","Add a text: paste a source text and its reference translation")}</div>`+(B.texts.length?`<div class="tw e0t sm"><div class="ts"><table class="lt zt"><thead><tr>`+
-  th("Text","Name of the text","zk")+th("Languages","Source language to reference language")+th("Paragraphs","Paragraphs of the current version","zr")+th("Source","Source half of the text: private stays on this computer, public goes into the export")+th("Reference","Reference half of the text: private stays on this computer, public goes into the export")+
-  `</tr></thead><tbody>${rows}</tbody></table></div></div>`:"");
+const webUrl=u=>/^https?:\/\//i.test(u);
+/* author and links of one half of a text: a small line, the links open in a new tab */
+function metaHalf(tx,half){
+ const au=(tx[half+"_author"]||"").trim(),ls=(tx[half+"_links"]||[]).filter(x=>x&&x.trim()),w=half==="source"?"Source":"Reference";
+ if(!au&&!ls.length)return "";
+ const lk=ls.map(u=>webUrl(u)?`<a class="lkb" href="${aq(u)}" target="_blank" rel="noopener noreferrer" data-act="nop" data-tip="${aq(u)}<br>Opens in a new tab">${LKI}</a>`:`<span class="lkb" data-tip="${aq(u)}">${LKI}</span>`).join("");
+ return `<span class="aw" data-tip="${w==="Source"?"Author of the source":"Author of the reference translation"}">${w}${au?" · "+esc(au):""}</span>${lk}`;
 }
+const metaLine=tx=>{if(!tx)return "";const h=["source","reference"].map(x=>metaHalf(tx,x)).filter(Boolean).join('<i class="aws"></i>');return h?`<div class="au">${h}</div>`:""};
 function psList(){
- /* nothing yet: the screen shows only its one red step (the capsule) */
- if(!B.texts.length&&!B.passages.length)return "";
- const th=(x,tip,c)=>`<th class="${c||""}"><span data-tip="${aq(tip)}">${x}</span></th>`;
+ if(!B.passages.length)return "";
+ const th=(x,tip,c)=>`<th class="${c||""}">${x?`<span data-tip="${aq(tip)}">${x}</span>`:""}</th>`;
  const L=B.passages.filter(p=>!p.retired).concat(B.passages.filter(p=>p.retired));
+ const ro=RO();
  const rows=L.map(p=>{
   const c=passCount(p.sentences),u=passUsed(p),tx=textOf(p.text),rt=p.retired?` data-tip="Retired: hidden in the New test window. It is kept because ${pPlural(u,"test")} used it."`:"";
-  return `<tr class="go2${p.retired?" dm0":""}" data-act="psview" data-uid="${p.uid}"><td class="zk"><div class="mc"><span${rt}>${esc(passTitle(p))}</span>${pidTag(p)}</div></td><td><div class="mc">${esc(tx?tx.name:"")}</div></td><td class="zr"><div class="mc">${c.paras}</div></td><td class="zr"><div class="mc">${c.n}</div></td><td class="zr"><div class="mc">${u}</div></td></tr>`}).join("");
- return textsTable()+`<div class="gtt">Passages${RO()?"":plusB(B.texts.length?"psnew":"addtext",B.texts.length?"New passage: pick paragraphs or sentences of a text":"Add a text first: passages are cut from texts")}</div>`+(L.length?`<div class="tw e0t sm"><div class="ts"><table class="lt zt"><thead><tr>`+
-  th("Passage","Title of the passage. A new version leaves the old one as it was, for the tests that used it.","zk")+th("Text","Where the sentences come from")+th("Paragraphs","Paragraphs that have a chosen sentence","zr")+th("Sentences","Chosen sentences. A test sends these.","zr")+th("Used in","Tests made on this passage","zr")+
-  `</tr></thead><tbody>${rows}</tbody></table></div></div>`:"");
+  const ren=!ro&&S.ren===p.uid;
+  const ttl=ren?`<input class="inp rni" data-ren="${p.uid}" value="${aq(S.renv==null?passTitle(p):S.renv)}">`:ro?`<span${rt}>${esc(passTitle(p))}</span>`:`<span class="rnt" data-act="psren" data-uid="${p.uid}"${rt||' data-tip="Click to rename"'}>${esc(passTitle(p))}</span>`;
+  const act=ro?"":`<td class="ra"><div class="mc"><span class="rai" data-act="pscut" data-uid="${p.uid}" data-tip="Take part of this passage as a new one">${SCI}</span>${u?"":`<span class="rai" data-act="psdel" data-uid="${p.uid}" data-tip="Delete this passage. No test uses it.">${TRI}</span>`}</div></td>`;
+  return `<tr class="go2${p.retired?" dm0":""}" data-act="psview" data-uid="${p.uid}"><td class="zk"><div class="mc">${ttl}${pidTag(p)}</div></td><td class="zt2"><div class="mc">${esc(tx?tx.name:"")}${metaLine(tx)}</div></td><td class="zr"><div class="mc">${c.paras}</div></td><td class="zr"><div class="mc">${c.n}</div></td><td class="zr"><div class="mc">${u}</div></td>${act}</tr>`}).join("");
+ return `<div class="gtt">Passages</div><div class="tw e0t sm"><div class="ts"><table class="lt zt"><thead><tr>`+
+  th("Passage","Title of the passage. Click it to rename.","zk")+th("Text","The text the sentences come from, with its author and links")+th("Paragraphs","Paragraphs that have a chosen sentence","zr")+th("Sentences","Chosen sentences. A test sends these.","zr")+th("Used in","Tests made on this passage","zr")+(ro?"":th("","",""))+
+  `</tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+/* the label of each half of a text: private stays on this computer, public goes into the export */
+function txLabels(tx){
+ if(!tx||RO())return "";
+ const one=(half,w)=>`<span class="tlb"><span class="tlt">${w}</span>`+hseg([["private","private","Only you see this half. The public export leaves it out."],["public","public","This half goes into the public export."]],tx["label_"+half],"tlabel").replace(/data-act="tlabel"/g,`data-act="tlabel" data-text="${tx.uid}" data-half="${half}"`)+`</span>`;
+ return `<div class="psl">${one("source","Source")}${one("reference","Reference")}</div>`;
 }
 function psView(){
  const p=X.passages[S.ps.uid];if(!p)return "";
@@ -92,7 +104,7 @@ function psView(){
   if(u){if(!p.retired)act+=`<span class="gb" data-act="psret" data-uid="${p.uid}" data-tip="Hide ${aq(passTitle(p))} in the New test window. The ${pPlural(u,"test")} that used it keep it.">Retire</span>`}
   else act+=`<span class="gb" data-act="psedit" data-uid="${p.uid}" data-tip="Change the title or the chosen sentences. Possible while no test uses it.">Edit</span><span class="gb" data-act="psdel" data-uid="${p.uid}" data-tip="No test uses it, so it can be removed for good">Delete</span>`;
  }
- return `<div class="psh"><div class="gtt">${T}${pidTag(p)}${p.retired?`<span class="qw" data-tip="Retired: hidden in the New test window. It is kept because ${pPlural(u,"test")} used it.">retired</span>`:""}</div><div class="psm">${psMeta(tx,c,u)}</div><div class="psa">${act}</div></div>`+psReader(tx,ver,new Set(p.sentences),false);
+ return `<div class="psh"><div class="gtt">${T}${pidTag(p)}${p.retired?`<span class="qw" data-tip="Retired: hidden in the New test window. It is kept because ${pPlural(u,"test")} used it.">retired</span>`:""}</div><div class="psm">${psMeta(tx,c,u)}</div>${txLabels(tx)}${metaLine(tx)}<div class="psa">${act}</div></div>`+psReader(tx,ver,new Set(p.sentences),false);
 }
 /* the read-only reader as a layer over the New test window */
 function pvHTML(){
@@ -101,22 +113,19 @@ function pvHTML(){
  return `<div class="mbk" data-act="pvclose"></div><div class="modal nt2 pvm"><div class="mhd2"><span></span><span class="mtt">${esc(passTitle(p))}${pidTag(p)}</span><span class="mhr"><span class="mx2" data-act="pvclose" data-tip="Close. Esc or the Back button of the mouse closes it too.">${XIC}</span></span></div><div class="mbd scr"><div class="psh"><div class="psm">${psMeta(tx,c,null)}</div></div>${psReader(tx,ver,new Set(p.sentences),false)}</div></div>`;
 }
 function psNew(){
- const s=S.ps,tx=textOf(s.text),ver=psVerOf(s),c=passCount(s.ids),fixed=!!(s.from||s.edit);
- const src=(tx?tx.name:"")+(tx&&tx.origin?" · "+tx.origin:"");
- const menu=s.tdd?`<div class="ddm">`+(fixed?B.texts.filter(t=>t.uid===s.text):B.texts).map(t=>`<span class="${t.uid===s.text?"on":""}" data-act="${fixed?"pstm":"pstext"}" data-v="${t.uid}">${esc(t.name)}${t.origin?" · "+esc(t.origin):""}</span>`).join("")+`</div>`:"";
- return `<div class="psh"><div class="psn"><span class="cmpb"><span class="gb" data-act="pstm" data-tip="${aq(src)}">Text from</span>${menu}</span><input class="inp pnm" data-pn="1" placeholder="Passage name" value="${aq(s.title)}"></div><div class="psm" id="pcn">${psMeta(tx,c,null,true)}</div></div>`+psReader(tx,ver,new Set(s.ids),true);
+ const s=S.ps,tx=textOf(s.text),ver=psVerOf(s),c=passCount(s.ids);
+ if(s.cut){const par=X.passages[s.from];return `<div class="psh"><div class="gtt">${esc(par?passTitle(par):"")}</div><div class="psm" id="pcn">${psMeta(tx,c,null,true)}</div></div>`+psReader(tx,ver,new Set(s.ids),true,psAllow(s))}
+ return `<div class="psh"><div class="psn"><input class="inp pnm" data-pn="1" placeholder="Passage name" value="${aq(s.title)}"></div><div class="psm" id="pcn">${psMeta(tx,c,null)}</div></div>`+psReader(tx,ver,new Set(s.ids),true);
 }
 function e0Pass(){return S.ps.v==="view"?psView():S.ps.v==="new"?psNew():psList()}
 function psCap(){
  const s=S.ps;
  if(s.v==="list"){
-  if(!B.texts.length&&!B.passages.length)return `<span class="fdet${nxOn("text")?" nx":""}" data-act="addtext" data-tip="Paste a source text and its reference translation">Add text</span>`;
-  if(B.texts.length&&!B.passages.length&&nxOn("passage"))return `<span class="fdet nx" data-act="psnew" data-tip="Pick paragraphs or sentences of a text as a new passage">New passage</span>`;
-  return "";
+  return `<span class="fdet${B.passages.length?"":nxOn("text")?" nx":""}" data-act="addtext" data-tip="Paste a source text and its reference translation as a new passage">Add passage</span>`;
  }
  if(s.v==="view")return X.passages[s.uid]?`<span class="fdet" data-act="psfrom" data-uid="${s.uid}" data-tip="Start a new version of ${aq(passTitle(X.passages[s.uid]))}: pick other sentences. This one and its tests stay as they are.">New version</span>`:"";
  const ok=psCapOk();
- return `<span class="fdet${ok?(nxOn("passage")?" nx":""):" off"}" data-act="${ok?"pssave":"nop"}" data-tip="${ok?"Save the chosen sentences as a passage":"Pick at least one sentence"}">Save passage</span>`;
+ return `<span class="fdet${ok?(nxOn(s.cut?"cut":"passage")?" nx":""):" off"}" data-act="${ok?"pssave":"nop"}" data-tip="${ok?"Save the chosen sentences as a passage":"Pick at least one sentence"}">${s.cut?"Save as new passage":"Save passage"}</span>`;
 }
 /* picks change in place: classes flip (they transition), the counts and the capsule follow */
 function psPaint(){
@@ -128,16 +137,16 @@ function psPaint(){
   r.classList.toggle("all",ids.length>0&&c===ids.length);r.classList.toggle("part",c>0&&c<ids.length);
  });
  const c=passCount(s.ids),box=$("pcn");
- if(box){const old=box.textContent,nw=psMeta(textOf(s.text),c,null,true);box.innerHTML=nw;if(box.textContent!==old)box.querySelectorAll("b").forEach(b=>b.animate([{opacity:.3},{opacity:1}],{duration:220,easing:MEASE}))}
+ if(box){const old=box.textContent,nw=psMeta(textOf(s.text),c,null,!!s.cut);box.innerHTML=nw;if(box.textContent!==old)box.querySelectorAll("b").forEach(b=>b.animate([{opacity:.3},{opacity:1}],{duration:220,easing:MEASE}))}
  if(s.auto){s.title=psAutoName(s);const inp=document.querySelector(".pnm");if(inp&&inp.value!==s.title)inp.value=s.title}
  const cp=document.querySelector(".M>.fdet");
- if(cp){const ok=psCapOk();cp.classList.toggle("off",!ok);cp.classList.toggle("nx",ok&&nxOn("passage"));cp.dataset.act=ok?"pssave":"nop";cp.dataset.tip=ok?"Save the chosen sentences as a passage":"Pick at least one sentence"}
+ if(cp){const ok=psCapOk();cp.classList.toggle("off",!ok);cp.classList.toggle("nx",ok&&nxOn(s.cut?"cut":"passage"));cp.dataset.act=ok?"pssave":"nop";cp.dataset.tip=ok?"Save the chosen sentences as a passage":"Pick at least one sentence"}
 }
 let PSBUSY=false;
 function psGo(fn){
  if(PSBUSY)return;
  const els=[document.querySelector("#msc .col"),document.querySelector(".M>.fdet")].filter(Boolean);
- let fin=false;const done=()=>{if(fin)return;fin=true;PSBUSY=false;els.forEach(x=>x.getAnimations().forEach(a=>a.cancel()));fn();render();
+ let fin=false;const done=()=>{if(fin)return;fin=true;PSBUSY=false;S.ren=null;S.renv=null;els.forEach(x=>x.getAnimations().forEach(a=>a.cancel()));fn();render();
   const n=document.querySelector("#msc .col"),f=document.querySelector(".M>.fdet");
   if(n)n.animate([{opacity:0,transform:"translateY(8px)"},{opacity:1,transform:"none"}],{duration:360,easing:MEASE});
   if(f)f.animate([{opacity:0},{opacity:1}],{duration:300,delay:60,easing:MEASE,fill:"backwards"})};
@@ -149,6 +158,7 @@ function psBack(){
  const s=S.ps;if(!s)return;
  if(s.v==="list")return psGo(()=>{S.ps=null});
  if(s.ret)return psGo(()=>{S.m=s.ret;S.ps=null});
+ if(s.v==="new"&&s.cut)return psGo(()=>{S.ps={v:"list"}});
  if(s.v==="new"&&(s.edit||s.from))return psGo(()=>{S.ps={v:"view",uid:s.edit||s.from}});
  psGo(()=>{S.ps={v:"list"}});
 }
@@ -158,19 +168,26 @@ function psAct(a,d,ev){
  if(a==="pslist"){psGo(()=>{S.test=null;S.m=null;S.ps={v:"list"}});return true}
  if(a==="back"&&S.ps){psBack();return true}
  if(a==="psview"){psGo(()=>{S.ps={v:"view",uid:d.uid}});return true}
- if(a==="psnew"){psGo(()=>{S.ps=psInit({})});return true}
- if(a==="pstm"){S.ps.tdd=!S.ps.tdd;render();return true}
- if(a==="pstext"){S.ps.text=d.v;S.ps.ids=[];S.ps.tdd=false;if(S.ps.auto)S.ps.title="";render();return true}
- if(a==="psedit"){psGo(()=>{S.ps=psInit({edit:d.uid})});return true}
+ if(a==="pscut"){psGo(()=>{S.ps=psInit({from:d.uid,cut:true})});return true}
+ if(a==="psren"){S.ren=d.uid;S.renv=null;render();const x=document.querySelector(".rni");if(x){x.focus();x.select()}return true}
+  if(a==="psedit"){psGo(()=>{S.ps=psInit({edit:d.uid})});return true}
  if(a==="psfrom"){ctxClose();const ret=d.win?S.m:null,go=()=>psGo(()=>{S.ps=psInit({from:d.uid,ret});S.test=null});if(d.win)mdlClose(go);else go();return true}
  if(a==="pcview"){pvOpen(d.uid);return true}
  if(a==="pvclose"){pvClose();return true}
- if(a==="mpnew"){const ret=S.m;mdlClose(()=>psGo(()=>{S.ps=psInit({ret})}));return true}
- if(a==="psret"||a==="pcret"){ctxClose();post("/api/passage/retire",{uid:d.uid}).then(j=>{if(j){if(a==="pcret"&&S.m)S.m.pas=S.m.pas.filter(x=>x!==d.uid);toast("Retired "+passTitle(passOf(d.uid)))}});return true}
+  if(a==="psret"||a==="pcret"){ctxClose();post("/api/passage/retire",{uid:d.uid}).then(j=>{if(j){if(a==="pcret"&&S.m)S.m.pas=S.m.pas.filter(x=>x!==d.uid);toast("Retired "+passTitle(passOf(d.uid)))}});return true}
  if(a==="psrest"){post("/api/passage/restore",{uid:d.uid}).then(j=>{if(j)toast("Restored "+passTitle(passOf(d.uid)))});return true}
  if(a==="psdel"){S.dl={ps:d.uid,reason:""};render();setTimeout(()=>{const x=document.querySelector("#mdl textarea");if(x)x.focus()},380);return true}
  if(a==="pssave"){
   const s=S.ps;if(!psCapOk())return true;
+  if(s.cut){
+   const known=new Set(B.passages.map(p=>p.uid));
+   post("/api/passage/cut",{from:s.from,sentences:s.ids}).then(j=>{
+    if(!j)return;
+    const np=B.passages.find(p=>!known.has(p.uid));
+    psGo(()=>{S.ps={v:"list"}});toast("Saved passage "+(np?passTitle(np):""));
+   });
+   return true;
+  }
   const title=s.title.trim()||psAutoName(s);
   if(s.edit){
    post("/api/passage/edit",{uid:s.edit,title,sentences:s.ids}).then(j=>{if(!j)return;psGo(()=>{S.ps={v:"view",uid:s.edit}});toast("Saved passage")});

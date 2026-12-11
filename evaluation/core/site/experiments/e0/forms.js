@@ -155,7 +155,7 @@ function testFormHTML(){
  /* passages */
  const pl=B.passages.filter(p=>!p.retired);
  b+=`<div class="msec">${hd("Passages")}<div class="pasl">`+(pl.length?pl.map(p=>{const on=f.pas.includes(p.uid),c=passCount(p.sentences);return `<div class="mrow${on?" on":""}" data-act="mpas" data-v="${p.uid}" data-pid="${p.uid}" data-tip="Right-click: view it, start a new version from it, or retire it"><span class="ckb">${TK}</span><span class="tx">${esc(passTitle(p))}${pidTag(p)}</span><span class="n1">${pPlural(c.paras,"paragraph")}</span><span class="n2">${pPlural(c.n,"sentence")}</span></div>`}).join(""):"")+
-  `</div><div class="pasb">`+(B.texts.length?`<span class="gb${pl.length||RO()||problemsOf().length?"":" nx"}" data-act="mpnew" data-tip="Pick paragraphs or sentences of a text as a new passage"><i class="gpl">+</i><span>New passage</span></span>`:`<span class="gb${RO()||problemsOf().length?"":" nx"}" data-act="mptx" data-tip="Passages are cut from texts. Add a text first, then come back here."><i class="gpl">+</i><span>Add text</span></span>`)+`</div></div>`+
+  `</div><div class="pasb"><span class="gb${pl.length||RO()||problemsOf().length?"":" nx"}" data-act="mptx" data-tip="Paste a source text and its reference translation as a new passage"><i class="gpl">+</i><span>Add passage</span></span>`+`</div></div>`+
   `<div class="msec mrep"><div class="mset">${row("Repeats",`<span class="mstp"><span class="mlk" data-act="mrep" data-d="-1" data-tip="One repeat less">−</span><b>${f.reps}</b><span class="mlk" data-act="mrep" data-d="1" data-tip="One repeat more">+</span></span>`,`Each chosen passage is sent ${f.reps===1?"once":f.reps+" times"} within this test.`)}</div></div>`;
  const n=f.arms.length*f.pas.length*f.reps;
  let mm="";
@@ -165,22 +165,23 @@ function testFormHTML(){
  return `<div class="mbk" data-act="mclose"></div><div class="modal nt2"><div class="mhd2"><span>${B.tests.length?`<span class="gb" data-act="mcopy" data-tip="Start from the settings of a test that was already made">Copy from test</span>`:""}</span><span class="mtt">New test</span><span class="mhr">${MX("Close without adding")}</span></div>`+
   `<div class="mbd scr">${b}</div><div class="mfd"></div><span class="mdn" data-act="mdown" data-tip="There is more below. Click to scroll down.">${DNI}</span><div class="mfoot c"><span class="mpl main" data-act="mrun" data-tip="${f.arms.length>1?pPlural(f.arms.length,"model")+" × ":""}${pPlural(f.pas.length,"passage")} × ${f.reps===1?"1 repeat":f.reps+" repeats"} = ${pPlural(n,"request")}. Run it from its page.">Add test</span></div>${mm}${cm}</div>`;
 }
-const newTx=ret=>({name:"",origin:"",src_lang:"en",tgt_lang:"ru",source:"",reference:"",label_source:"private",label_reference:"private",ret:ret||null});
+const newTx=ret=>({name:"",origin:"",src_lang:"en",tgt_lang:"ru",source:"",reference:"",label_source:"private",label_reference:"private",source_author:"",source_links:[],reference_author:"",reference_links:[],ret:ret||null});
 function txBack(){const r=S.tx&&S.tx.ret;mdlClose(r?()=>{S.m=r;render()}:undefined)}
 function addTextHTML(){
  const t=S.tx;
  const hd=l=>`<span class="mshd">${l}</span>`;
  const grow=(l,c,tip)=>`<div class="pgr"><span class="pgl" data-tip="${aq(tip)}">${l}</span><div class="pgc">${c}</div></div>`;
  const lab=(half,cur)=>hseg([["private","private","Only you see this half. The public export leaves it out."],["public","public","This half goes into the public export."]],cur,"txl").replace(/data-act="txl"/g,`data-act="txl" data-half="${half}"`);
- const card=(half,ph,tip)=>`<div class="pcd txc"><div class="pch"><span class="txh" data-tip="${aq(tip)}">${half==="source"?"Source":"Reference"}</span>${lab(half,t["label_"+half])}</div><div class="pbd"><textarea class="field pe txa" data-tx="${half}" placeholder="${ph}">${esc(t[half])}</textarea></div></div>`;
+ const meta=half=>`<div class="txm"><input class="inp txi txau" data-tx="${half}_author" value="${aq(t[half+"_author"])}" placeholder="${half==="source"?"Author":"Translator"} (optional)">`+t[half+"_links"].map((u,i)=>`<span class="txk"><input class="inp txi" data-txl="${half}" data-i="${i}" value="${aq(u)}" placeholder="https://"><span class="lkx" data-act="txlx" data-half="${half}" data-i="${i}" data-tip="Remove this link">${XIC}</span></span>`).join("")+`<span class="gb" data-act="txla" data-half="${half}" data-tip="Add a link about the ${half}, for example a page of the book or of the translation"><i class="gpl">+</i><span>Link</span></span></div>`;
+ const card=(half,ph,tip)=>`<div class="pcd txc"><div class="pch"><span class="txh" data-tip="${aq(tip)}">${half==="source"?"Source":"Reference"}</span>${lab(half,t["label_"+half])}</div><div class="pbd"><textarea class="field pe txa" data-tx="${half}" placeholder="${ph}">${esc(t[half])}</textarea>${meta(half)}</div></div>`;
  const b=`<div class="msec">${hd("Text")}<div class="pg">`+
-  grow("Name",`<input class="inp txi" data-tx="name" value="${aq(t.name)}">`,"Short name of the text")+
+  grow("Name",`<input class="inp txi" data-tx="name" value="${aq(t.name)}">`,"Short name of the passage and of its text")+
   grow("Origin",`<input class="inp txi" data-tx="origin" value="${aq(t.origin)}" placeholder="optional">`,"Where the text comes from: a book, a link")+
   grow("Languages",`<input class="inp num" data-tx="src_lang" value="${aq(t.src_lang)}"><span class="dim">→</span><input class="inp num" data-tx="tgt_lang" value="${aq(t.tgt_lang)}">`,"Source language, then reference language")+`</div></div>`+
   `<div class="msec">${hd("Halves")}${card("source","Paste the source text","The text to translate. Private: only you see it, the public export leaves it out. Public: it goes into the export.")}`+
   `${card("reference","Paste the reference translation","The human translation the tests are compared with. Private: only you see it, the public export leaves it out. Public: it goes into the export.")}</div>`;
  const ok=t.name.trim()&&t.source.trim()&&t.reference.trim();
- return `<div class="mbk" data-act="mclose"></div><div class="modal nt2"><div class="mhd2"><span></span><span class="mtt">Add text</span><span class="mhr">${MX("Close without adding")}</span></div><div class="mbd scr">${b}</div><div class="mfoot c"><span class="mpl main${ok?"":" off"}" data-act="${ok?"txadd":"nop"}" data-tip="${ok?"Save the text. Its sentences are split and paired with the reference.":"A name, a source and a reference are needed"}">Add text</span></div></div>`;
+ return `<div class="mbk" data-act="mclose"></div><div class="modal nt2"><div class="mhd2"><span></span><span class="mtt">Add passage</span><span class="mhr">${MX("Close without adding")}</span></div><div class="mbd scr">${b}</div><div class="mfoot c"><span class="mpl main${ok?"":" off"}" data-act="${ok?"txadd":"nop"}" data-tip="${ok?"Save the passage. Its sentences are split and paired with the reference.":"A name, a source and a reference are needed"}">Add passage</span></div></div>`;
 }
 function deleteHTML(){
  const d=S.dl,what=d.ps?"passage "+esc(passTitle(passOf(d.ps))):"test "+esc(X.tests[d.test]?X.tests[d.test].name:"");
@@ -254,8 +255,14 @@ async function addText(){
  const t=S.tx;if(!t||t.busy)return;
  t.busy=true;
  try{
-  const j=await post("/api/text",{name:t.name.trim(),source:t.source,reference:t.reference,src_lang:t.src_lang.trim()||undefined,tgt_lang:t.tgt_lang.trim()||undefined,label_source:t.label_source,label_reference:t.label_reference,origin:t.origin.trim()});
-  if(j){const r=t.ret;mdlClose(()=>{toast("Text added");if(r){S.m=r;render()}})}
+  const body={name:t.name.trim(),source:t.source,reference:t.reference,src_lang:t.src_lang.trim()||undefined,tgt_lang:t.tgt_lang.trim()||undefined,label_source:t.label_source,label_reference:t.label_reference,origin:t.origin.trim()};
+  ["source","reference"].forEach(h=>{
+   const au=t[h+"_author"].trim(),ls=t[h+"_links"].map(x=>x.trim()).filter(Boolean);
+   if(au)body[h+"_author"]=au;if(ls.length)body[h+"_links"]=ls;
+  });
+  const known=new Set(B.passages.map(p=>p.uid));
+  const j=await post("/api/passage/new",body);
+  if(j){const r=t.ret,np=B.passages.find(p=>!known.has(p.uid));mdlClose(()=>{toast("Passage added");if(r){if(np&&!r.pas.includes(np.uid))r.pas=r.pas.concat(np.uid);S.m=r;render()}})}
  }finally{t.busy=false}
 }
 

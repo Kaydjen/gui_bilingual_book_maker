@@ -19,7 +19,7 @@ const cutmk=n=>`<span class="lmk cut" data-tip="${pPlural(n,"request")} hit the 
 function left(){
  const home=S.test==null&&!S.ps;
  let h=`<div class="xr${home?" sel":""}" data-act="exp"><span class="id">E0</span><span class="nm">Prompt</span>${RO()?"":PLUS}</div>`;
- h+=`<div class="xr run psr${S.ps?" cur":""}" data-act="pslist" data-tip="The texts and the passages cut from them: view them, make new ones or new versions"><span class="nm">Passages <span class="d">· ${B.passages.filter(p=>!p.retired).length}</span></span></div>`;
+ h+=`<div class="xr run psr${S.ps?" cur":""}" data-act="pslist" data-tip="Your passages: add one, take a part of one, rename, delete"><span class="nm">Passages <span class="d">· ${B.passages.filter(p=>!p.retired).length}</span></span></div>`;
  testList().forEach(t=>{
   const ts=t._.ts,pc=t._.total?Math.round(t._.done/t._.total*100):0;
   const mk=ts==="queued"||ts==="paused"?qmk(ts):t._.cut.length&&!t._.planned.length?cutmk(t._.cut.length):ts==="done"?`<span class="lmk done" data-tip="Done">${SVG.tick}</span>`:"";
