@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 .venv-window/
+evaluation/private/
+evaluation/dist/
+evaluation/EvalHub.lnk

@@ -1,0 +1,4 @@
+evaluation/data/** text eol=lf
+tests/evaluation_fixtures/** text eol=lf
+evaluation/evalhub.sh text eol=lf
+evaluation/*.bat text eol=crlf

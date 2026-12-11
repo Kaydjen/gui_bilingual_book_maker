@@ -1,0 +1,1 @@
+{"v":1,"uid":"01M9FMEY4GY3WMGZVJT295XQH6","at":"2026-12-10T09:27:29.168Z","op":"add","name":"fixture-model","host":"cloudflare","model":"@cf/fixture/model-1","defaults":{"temperature":0.7,"max_tokens":256},"limits":{"neurons_day":10000}}

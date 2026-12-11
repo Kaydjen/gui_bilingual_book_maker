@@ -1,0 +1,5 @@
+{"v":1,"uid":"01M9FMEY5XDQ4V6YBHZK3185MJ","at":"2026-12-10T09:27:29.213Z","op":"add","name":"1","model":"01M9FMEY4GY3WMGZVJT295XQH6","settings":{"temperature":0.7,"max_tokens":256},"prompt":"01M9FMEY4S0JRACH3GDEHQFWYZ","passages":["01M9FMEY5K75D1QNWFH9VSD7T9","01M9FMEY5P9B0GY3ANW76PJGJG"],"repeats":1,"state":"new","notes":{}}
+{"v":1,"uid":"01M9FMEY5XDQ4V6YBHZK3185MJ","at":"2026-12-10T09:27:29.216Z","op":"set","notes":{"overall":"private-ish note of the fixture owner"}}
+{"v":1,"uid":"01M9FMEY5XDQ4V6YBHZK3185MJ","at":"2026-12-10T09:27:29.219Z","op":"set","state":"queued"}
+{"v":1,"uid":"01M9FMEY5XDQ4V6YBHZK3185MJ","at":"2026-12-10T09:27:29.225Z","op":"set","state":"running"}
+{"v":1,"uid":"01M9FMEY5XDQ4V6YBHZK3185MJ","at":"2026-12-10T09:27:29.236Z","op":"set","state":"done"}
