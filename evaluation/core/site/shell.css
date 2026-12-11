@@ -1384,9 +1384,9 @@ td.zr .vx>.vov{left:auto;right:0}
 /* the whole strip takes the click; the arrow is a round lifted button that stays in the middle of what is seen
    of the strip. Hover anywhere: the button one step lighter and the peeking column darker (never lighter), so
    the strip reads as a control, not as the column under it */
-.cpa::after{content:"";position:absolute;inset:0;background:rgba(0,0,0,.55);opacity:0;transition:opacity var(--t-base) var(--ease)}
+.cpa::after{content:"";position:absolute;inset:0;background:rgba(0,0,0,.55);opacity:0;transition:opacity 350ms ease}
 .cpa:hover::after{opacity:1}
-.cpa .cpf{position:relative;z-index:1;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#171717;box-shadow:var(--sh2),var(--hl);transition:background-color var(--t-base) var(--ease)}
+.cpa .cpf{position:relative;z-index:1;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#171717;box-shadow:var(--sh2),var(--hl);transition:background-color 350ms ease}
 .cpa:hover{color:var(--bright)}
 .cpa:hover .cpf{background:#242424}
 .cpa svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -1418,3 +1418,18 @@ td.zr .vx>.vov{left:auto;right:0}
 /* figures of a model column before its first answer: room kept, fade in when they come */
 .cgh .cl3{transition:opacity var(--t-slow) var(--ease)}
 .cgh .cl3.e{opacity:0;pointer-events:none}
+
+/* New test window: more content below shows as a faded bottom edge and a round lifted button */
+.modal .mfd{position:absolute;left:0;right:0;bottom:var(--mfh,70px);height:64px;background:linear-gradient(to top,#121212,rgba(18,18,18,0));pointer-events:none;opacity:0;transition:opacity 350ms ease;z-index:5}
+.modal .mdn{position:absolute;left:50%;bottom:calc(var(--mfh,70px) + 10px);margin-left:-16px;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#171717;box-shadow:var(--sh2),var(--hl);color:var(--dim);cursor:pointer;opacity:0;pointer-events:none;transition:opacity 350ms ease,background-color 350ms ease,color var(--t-fast) var(--ease);z-index:6}
+.modal.more .mfd{opacity:1}
+.modal.more .mdn{opacity:1;pointer-events:auto}
+.modal .mdn:hover{background:#242424;color:var(--bright)}
+.modal .mdn svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* repeat link: one toggle left of the repeat numbers */
+.cgh .cl2{display:flex;align-items:center;position:relative}
+.rsl{position:absolute;left:-26px;top:50%;margin-top:-11px;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;color:var(--faint);cursor:pointer;user-select:none;transition:color var(--t-fast) var(--ease)}
+.rsl:hover{color:var(--text)}
+.rsl.on{color:var(--bright)}
+.rsl.on:hover{color:#fff}
+.rsl svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}

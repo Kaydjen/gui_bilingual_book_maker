@@ -25,6 +25,13 @@ function saveComment(unit,anchor,text,q){
  if(m&&(m.comment||"")===text)return;
  sendMark(c,unit,anchor,val,text);
 }
+/* a repeat is chosen in one column; with the link on, every column that has that repeat follows */
+function setRep(a,n){
+ S.rp[a]=n;
+ if(!S.rsync)return;
+ const t=X.tests[S.test];if(!t||n>t.repeats)return;
+ t.arms.forEach((_,b)=>{S.rp[b]=n});
+}
 function stepS(d){
  const t=X.tests[S.test];if(!t)return;
  const c=flatUnits(t);if(!c.flat.length)return;
@@ -81,7 +88,7 @@ document.addEventListener("wheel",e=>{
  if(dt){
   e.preventDefault();const now=performance.now();if(now-WRT<110)return;WRT=now;
   const t=X.tests[S.test],a=+dt.dataset.a,cur=(S.rp&&S.rp[a])||1,n=Math.max(1,Math.min(t.repeats,cur+(e.deltaY>0?1:-1)));
-  if(n!==cur){S.rp[a]=n;render()}return;
+  if(n!==cur){setRep(a,n);render()}return;
  }
  if(!e.target.closest||!e.target.closest("#msc")||LAY.nd<=LAY.vis)return;
  const dx=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.shiftKey?(e.deltaY||e.deltaX):0;
@@ -95,7 +102,24 @@ function ptFit(x){
  x.style.height="0px";const h=Math.max(66,x.scrollHeight);x.style.height=h+"px";bd.scrollTop=st;
  if(S.m)S.m.ph=h;
 }
+/* A test that was not run has one thing to do. On entering it the Run button glows red and fades, once; a render
+   while staying does not repeat it. Not when the red next-step mark already shows on the button, nor on a problem. */
+const PZ={uid:null};
+function pulseRun(){
+ if(S.test==null||S.ps){PZ.uid=null;return}
+ if(PZ.uid===S.test)return;
+ PZ.uid=S.test;
+ const t=X.tests[S.test],b=document.querySelector('.M>.fdet[data-act="trun"]');
+ if(!t||!b||t._.ts!=="new"||b.classList.contains("nx")||RO()||problemsOf().length)return;
+ b.animate([
+  {color:"#f4f4f4",boxShadow:"0 10px 28px rgba(0,0,0,.78),0 2px 6px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.08),0 0 0 0 rgba(229,56,59,0)"},
+  {color:"#e5383b",boxShadow:"0 10px 28px rgba(0,0,0,.78),0 2px 6px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.08),0 0 26px 3px rgba(229,56,59,.5)",offset:.4},
+  {color:"#f4f4f4",boxShadow:"0 10px 28px rgba(0,0,0,.78),0 2px 6px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.08),0 0 0 0 rgba(229,56,59,0)"}
+ ],{duration:1800,easing:"ease-in-out"});
+}
 function afterRender(){
+ pulseRun();
+ mdlMore();
  {const x=document.querySelector('#mdl textarea[data-f="ptext"]');if(x)ptFit(x)}
  if(fitColumns())return;
  placeArrows();
@@ -161,7 +185,8 @@ function act(a,d,el,ev){
   case "srcv":S.src=true;S.dd=false;render();return true;
   case "cpg":pageCols(+d.d);return true;
   case "colsw":S.col=d.v;try{localStorage.setItem("evalhub.cols",S.col)}catch(e){}S.cpos=0;render();return true;
-  case "rp":S.rp[d.a]=+d.v;render();return true;
+  case "rp":setRep(d.a,+d.v);render();return true;
+  case "rsync":S.rsync=!S.rsync;try{localStorage.setItem("evalhub.rsync",S.rsync?"1":"")}catch(e){}render();return true;
   case "refx":S.refc=!S.refc;try{localStorage.setItem("evalhub.refc",S.refc?"1":"")}catch(e){}render();return true;
   case "cmp":S.cmp=d.v;S.dd=false;S.si=S.tmode==="s"?0:-1;render();return true;
   case "sa":{const t=X.tests[S.test];if(!t)return true;const i=flatUnits(t).flat.findIndex(u=>u.id===d.g&&u.pi===+d.pi);S.si=i===S.si?-1:i;if(S.si<0)S.scm=false;render();return true}
@@ -242,6 +267,7 @@ function act(a,d,el,ev){
   case "mptx":S.tx=newTx(f);render();return true;
   case "mpas":f.pas=f.pas.includes(d.v)?f.pas.filter(x=>x!==d.v):f.pas.concat(d.v);render();return true;
   case "mrep":f.reps=Math.max(1,Math.min(9,f.reps+ +d.d));render();return true;
+  case "mdown":{const bd=document.querySelector("#mdl .mbd");if(bd)bd.scrollBy({top:bd.clientHeight,behavior:"smooth"});return true}
   case "mcopy":f.cp=!f.cp;render();return true;
   case "mcp":{const t=X.tests[d.v];if(t)fromTest(f,t);f.cp=false;render();return true}
   case "mrun":addTest();return true;
@@ -300,8 +326,10 @@ document.addEventListener("keydown",e=>{
  const pgd=e.key==="ArrowRight"||e.code==="KeyD"?1:e.key==="ArrowLeft"||e.code==="KeyA"?-1:0;
  if(pgd&&S.test!=null&&!S.ps&&!S.m&&!S.tx&&!S.dl&&!S.stop&&!S.pb&&!inField&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&LAY.nd>LAY.vis){e.preventDefault();pageCols(pgd);return}
  if(S.test==null||S.ps||S.tmode!=="s"||S.m||S.tx||S.dl||S.stop||S.pb||inField||RO())return;
- const k=e.key.toLowerCase();
- if(k==="arrowdown"||k==="j"){e.preventDefault();stepS(1)}else if(k==="arrowup"||k==="k"){e.preventDefault();stepS(-1)}
+ /* sentences step by W / S (the physical key, so a Cyrillic layout works too) and by Up / Down */
+ if(e.altKey||e.ctrlKey||e.metaKey)return;
+ const sd=e.key==="ArrowDown"||e.code==="KeyS"?1:e.key==="ArrowUp"||e.code==="KeyW"?-1:0;
+ if(sd){e.preventDefault();stepS(sd)}
 });
 function syncMfoot(on){const b=document.querySelector("#mdl .mfoot .mpl");if(!b)return;b.classList.toggle("off",!on)}
 document.addEventListener("input",e=>{
@@ -339,7 +367,7 @@ document.addEventListener("focusout",e=>{
 });
 
 (async function init(){
- try{const c=localStorage.getItem("evalhub.cols");if(/^(auto|[234])$/.test(c))S.col=c;S.refc=localStorage.getItem("evalhub.refc")==="1"}catch(e){}
+ try{const c=localStorage.getItem("evalhub.cols");if(/^(auto|[234])$/.test(c))S.col=c;S.refc=localStorage.getItem("evalhub.refc")==="1";S.rsync=localStorage.getItem("evalhub.rsync")==="1"}catch(e){}
  qInit();
  await getBundle();
  draftLoad();

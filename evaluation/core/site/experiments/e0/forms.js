@@ -104,6 +104,19 @@ function collectSettings(f,host){
 const badNum=(s,v)=>{const raw=String(v==null?"":v).trim();if(raw==="")return !s.optional;const n=Number(raw);return isNaN(n)||(s.type==="int"&&!Number.isInteger(n))||(s.min!=null&&n<s.min)||(s.max!=null&&n>s.max)};
 
 /* ---- New test window */
+const DNI='<svg viewBox="0 0 12 12"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg>';
+/* more content below the visible part of the window: its bottom edge fades and a round button shows; both go at
+   the end of the scroll and never show when everything fits. Called after every render, on scroll and on resize. */
+let MORO=null;
+function mdlMore(){
+ const m=document.querySelector("#mdl .modal.nt2"),bd=m&&m.querySelector(".mbd"),ft=m&&m.querySelector(".mfoot");
+ if(!bd||!m.querySelector(".mdn")){if(MORO){MORO.disconnect();MORO=null}return}
+ m.style.setProperty("--mfh",(ft?ft.offsetHeight:0)+"px");
+ m.classList.toggle("more",bd.scrollHeight-bd.clientHeight>2&&bd.scrollTop+bd.clientHeight<bd.scrollHeight-2);
+ if(!bd._mo&&window.ResizeObserver){bd._mo=true;if(MORO)MORO.disconnect();MORO=new ResizeObserver(mdlMore);MORO.observe(bd);[...bd.children].forEach(c=>MORO.observe(c))}
+}
+document.addEventListener("scroll",e=>{if(e.target.classList&&e.target.classList.contains("mbd"))mdlMore()},true);
+addEventListener("resize",mdlMore);
 function testFormHTML(){
  const f=S.m,A=f.arms[f.cur],ch=choiceOf(A.mk)||{label:"",host:B.hosts[0].id},host=B.hosts.find(h=>h.id===ch.host);
  const row=(l,c,tip)=>`<div class="mrw"><span class="ml"${tip?` data-tip="${aq(tip)}"`:""}>${l}</span><div class="mcl">${c}</div></div>`;
@@ -150,7 +163,7 @@ function testFormHTML(){
  const hist=B.tests.filter(x=>x.state!=="new"||true);
  const cm=f.cp?`<div class="ddm cpm">${hist.length?hist.map(x=>`<span data-act="mcp" data-v="${x.uid}">${esc(x.name)} · ${esc(modelNames(x))} · ${esc((X.prompts[x.prompt]||{name:"?"}).name)}</span>`).join(""):`<span>No test yet</span>`}</div>`:"";
  return `<div class="mbk" data-act="mclose"></div><div class="modal nt2"><div class="mhd2"><span>${B.tests.length?`<span class="gb" data-act="mcopy" data-tip="Start from the settings of a test that was already made">Copy from test</span>`:""}</span><span class="mtt">New test</span><span class="mhr">${MX("Close without adding")}</span></div>`+
-  `<div class="mbd scr">${b}</div><div class="mfoot c"><span class="mpl main" data-act="mrun" data-tip="${f.arms.length>1?pPlural(f.arms.length,"model")+" × ":""}${pPlural(f.pas.length,"passage")} × ${f.reps===1?"1 repeat":f.reps+" repeats"} = ${pPlural(n,"request")}. Run it from its page.">Add test</span></div>${mm}${cm}</div>`;
+  `<div class="mbd scr">${b}</div><div class="mfd"></div><span class="mdn" data-act="mdown" data-tip="There is more below. Click to scroll down.">${DNI}</span><div class="mfoot c"><span class="mpl main" data-act="mrun" data-tip="${f.arms.length>1?pPlural(f.arms.length,"model")+" × ":""}${pPlural(f.pas.length,"passage")} × ${f.reps===1?"1 repeat":f.reps+" repeats"} = ${pPlural(n,"request")}. Run it from its page.">Add test</span></div>${mm}${cm}</div>`;
 }
 const newTx=ret=>({name:"",origin:"",src_lang:"en",tgt_lang:"ru",source:"",reference:"",label_source:"private",label_reference:"private",ret:ret||null});
 function txBack(){const r=S.tx&&S.tx.ret;mdlClose(r?()=>{S.m=r;render()}:undefined)}

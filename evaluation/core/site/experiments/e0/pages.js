@@ -305,6 +305,7 @@ function colState(t,col){
 const stHTML=(t,col)=>{const s=colState(t,col);return `<span class="cst${s.red?" nx":""}${s.live?" live":""}"${s.tip?` data-tip="${aq(s.tip)}"`:""}>${s.w}</span>`};
 const LCN=()=>S.src?"source":S.cmp==="ref"?"reference":"compared";
 const chev=(d)=>`<span class="crx ${d}" data-act="refx" data-tip="${d==="cl"?"Show the "+LCN()+" column":"Hide the "+LCN()+" column"}">${CHV}</span>`;
+const LNK='<svg viewBox="0 0 12 12"><path d="M5.2 6.8a2 2 0 0 0 2.8 0l1.7-1.7a2 2 0 0 0-2.8-2.8l-.6.6M6.8 5.2a2 2 0 0 0-2.8 0L2.3 6.9a2 2 0 0 0 2.8 2.8l.6-.6"/></svg>';
 function colHead(t,col,ci){
  const a=col.arm,pv=pk0(t.uid);
  if(t.arms.length===1)return `<div class="cgh dc" data-ci="${ci}"><span class="cn" data-tip="${t.repeats>1?"Repeat "+col.rep+" of "+t.repeats:"The one request of each passage"}">${col.rep}</span>${stHTML(t,col)}<span class="cvl"></span></div>`;
@@ -314,7 +315,7 @@ function colHead(t,col,ci){
  return `<div class="cgh dc" data-ci="${ci}"><div class="cl1"><span class="cmn" data-tip="${aq(pv?`Model ${a+1} of this test (m${a+1} in the request names)<br>temperature ${sg.temp} · ${sg.maxLab} ${sg.max} · ${sg.reasonLab} ${sg.reason}`:"Which model and settings this column has stays hidden until Show model data. The columns are in a random order.")}"><i class="an">${pv?"m"+(a+1):"?"}</i>${vx(esc(modelOf(t,a).name),90,pv?"":"cov")}</span>${stHTML(t,col)}</div>`+
   /* the figures keep their place before the first answer (hidden), so the reading does not jump when they come */
   (fin?`<div class="cl3">${mv(f.tin+" / "+f.tout,"tokens in / out",tp.tok,48)}${mv(f.day,"sentences / day",tp.day,34)}${mv(f.time,"time",tp.time,30)}</div>`:`<div class="cl3 e"><span class="cmv"><b>–</b><i>tokens in / out</i></span></div>`)+
-  (dots?`<div class="cl2">${dots}</div>`:"")+`<span class="cvl"></span></div>`;
+  (dots?`<div class="cl2"><span class="rsl${S.rsync?" on":""}" data-act="rsync" data-tip="${S.rsync?"Repeats of all columns switch together. Click to switch them one column at a time.":"Switch repeats of all columns together"}">${LNK}</span>${dots}</div>`:"")+`<span class="cvl"></span></div>`;
 }
 /* the whole reading of the page: one grid, one row per paragraph, the reference first */
 function readerHTML(t){
@@ -379,7 +380,7 @@ function readerHTML(t){
  ARW=nd>L.vis?ar(-1)+ar(1):"";
  if(sm&&fl.flat.length&&!RO()){
   const on=!!cur;
-  h+=`<div class="rdock${t._.done<t._.total?" up":""}" data-free="1"><span class="dar" data-act="sstep" data-d="-1" data-tip="Previous sentence (K or Up)">${IC.up}</span><span class="dar" data-act="sstep" data-d="1" data-tip="Next sentence (J or Down)">${IC.down}</span>`+
+  h+=`<div class="rdock${t._.done<t._.total?" up":""}" data-free="1"><span class="dar" data-act="sstep" data-d="-1" data-tip="Previous sentence (W or Up)">${IC.up}</span><span class="dar" data-act="sstep" data-d="1" data-tip="Next sentence (S or Down)">${IC.down}</span>`+
    `<span class="rn" data-tip="Sentence that is chosen, of all the sentences of this test">${on?S.si+1:"–"} / ${fl.flat.length}</span></div>`;
  }
  return h;
