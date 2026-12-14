@@ -51,7 +51,6 @@ const tokenKey=h=>{const s=h.settings_schema.find(x=>x.key==="max_tokens"||x.key
 const passTitle=p=>p.title||p.name;
 const passDup=p=>B.passages.some(q=>q.uid!==p.uid&&passTitle(q)===passTitle(p));
 const reqLabel=(t,r)=>{const p=passOf(r.passage);return passTitle(p)+(t.repeats>1?" · "+r.repeat:"")};
-const reqCount=t=>(t.arms||[]).length*(t.passages||[]).length*(t.repeats||1);
 
 /* a passage cut into its paragraphs, each with its chosen units (taken from the pairs of the text version) */
 function versionOf(p){const tx=X.texts[p.text];return tx&&tx.versions?tx.versions[String(p.text_v)]||null:null}
@@ -63,8 +62,13 @@ function passageParas(p){
   const whole=!pr||pr.pairs==="whole";
   let units=[];
   if(!whole){
-   const by={};pr.pairs.forEach(x=>{by[x.id]=x});
-   units=ids.filter(id=>by[id]).map(id=>({id,src:by[id].source,ref:by[id].reference}));
+   /* one unit per pair; a matched group keeps every source id it holds (ids) and weighs by its sentence count (w),
+      so one-to-one pairs share the reply as before */
+   const inP=new Set(ids);
+   pr.pairs.forEach(x=>{
+    const gi=(x.ids||[x.id]).filter(i=>inP.has(i));
+    if(gi.length)units.push({id:x.id,ids:gi,src:x.source,ref:x.reference,w:gi.length});
+   });
   }
   const refText=v&&v.reference[pn-1]||"",srcText=v&&v.source[pn-1]||"";
   return {pn,ids,whole:whole||!units.length,units,refText,srcText};
@@ -89,13 +93,19 @@ function mapParas(reply,paras,cut){
  });
  return out;
 }
-/* sentences of one paragraph, spread over its units: one to one, or by share of the text */
-function spread(sent,nu){
+/* sentences of one paragraph, spread over its units: one to one, or by share of the text; w = weight of each unit
+   (the source sentence count of a group), equal weights when absent */
+function spread(sent,nu,w){
  const out=Array.from({length:nu},()=>[]);
  if(!nu)return out;
  if(sent.length===nu){sent.forEach((s,i)=>out[i]=[s]);return out}
- const c=cum(sent),tot=c[c.length-1];
- sent.forEach((s,i)=>{const mid=(c[i]+c[i+1])/2/tot;out[Math.min(nu-1,Math.floor(mid*nu))].push(s)});
+ const c=cum(sent),tot=c[c.length-1],ws=w&&w.length===nu?w:Array.from({length:nu},()=>1),cw=[0];
+ ws.forEach(x=>cw.push(cw[cw.length-1]+x));
+ const wt=cw[nu];
+ sent.forEach((s,i)=>{
+  const mid=(c[i]+c[i+1])/2/tot*wt;let j=0;while(j<nu-1&&mid>=cw[j+1])j++;
+  out[j].push(s);
+ });
  return out;
 }
 /* the whole reading of one request: rows per passage paragraph */
@@ -118,8 +128,8 @@ function readRows(t,item,other){
    row.right=mine[i].join(" ");
    row.units=[{id:"p"+pa.pn,unit:"p",ref:row.left,out:[row.right].filter(Boolean)}];
   }else{
-   const sm=spread(mine[i],pa.units.length),st=theirs?spread(theirs[i],pa.units.length):null;
-   row.units=pa.units.map((u,k)=>({id:u.id,unit:"s",ref:st?st[k].join(" "):u.ref,out:sm[k]}));
+   const wu=pa.units.map(u=>u.w),sm=spread(mine[i],pa.units.length,wu),st=theirs?spread(theirs[i],pa.units.length,wu):null;
+   row.units=pa.units.map((u,k)=>({id:u.id,ids:u.ids,unit:"s",ref:st?st[k].join(" "):u.ref,out:sm[k]}));
    row.paraUnit={id:"p"+pa.pn,unit:"p"};
   }
   return row;

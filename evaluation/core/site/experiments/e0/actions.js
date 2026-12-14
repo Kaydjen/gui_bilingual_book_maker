@@ -87,8 +87,8 @@ function fitColumns(){
 let CWT=0;
 addEventListener("resize",()=>{clearTimeout(CWT);CWT=setTimeout(()=>{if(S.test!=null&&!S.ps&&document.querySelector(".cgx"))render()},120)});
 if(window.ResizeObserver){const ro=new ResizeObserver(()=>{clearTimeout(CWT);CWT=setTimeout(()=>{if(S.test!=null&&!S.ps&&document.querySelector(".cgx")&&Math.abs(colAvail()-LAY.avail)>.5)render()},140)});ro.observe($("lw"));ro.observe($("body"))}
-/* Shift + wheel, or a sideways swipe, pages the columns; the wheel over the repeat numbers of a column switches its repeat */
-let WHT=0,WRT=0;
+/* the wheel outside the column text, or a sideways swipe, pages the columns; the wheel over the repeat numbers of a column switches its repeat */
+let WGL=0,WRT=0;
 document.addEventListener("wheel",e=>{
  if(!B||S.test==null||S.ps||S.m||S.tx||S.dl)return;
  const dt=e.target.closest&&e.target.closest(".rdots");
@@ -97,11 +97,16 @@ document.addEventListener("wheel",e=>{
   const t=X.tests[S.test],a=+dt.dataset.a,cur=(S.rp&&S.rp[a])||1,n=Math.max(1,Math.min(t.repeats,cur+(e.deltaY>0?1:-1)));
   if(n!==cur){setRep(a,n);render()}return;
  }
- if(!e.target.closest||!e.target.closest("#msc")||LAY.nd<=LAY.vis)return;
- const dx=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.shiftKey?(e.deltaY||e.deltaX):0;
- if(!dx)return;
- e.preventDefault();const now=performance.now();if(now-WHT<320)return;WHT=now;
- pageCols(dx>0?1:-1);
+ const tg=e.target;if(!tg.closest||e.ctrlKey||tg.closest("textarea,input,select,[contenteditable]")||rvOff()||!tg.closest(".M")||LAY.nd<=LAY.vis)return;
+ const now=performance.now(),fresh=now-WGL>200;WGL=now;
+ /* over a column's text the wheel scrolls the page; the columns move together */
+ const sc=$("msc"),canV=!!sc&&sc.scrollHeight>sc.clientHeight+1,hx=Math.abs(e.deltaX)>Math.abs(e.deltaY);
+ if(!hx&&canV&&tg.closest(".cgx .cc"))return;
+ const d=hx?e.deltaX:(e.deltaY||0);if(!d)return;
+ e.preventDefault();
+ /* one page for a whole gesture: it ends after a pause without wheel events */
+ if(!fresh)return;
+ pageCols(d>0?1:-1);
 },{passive:false});
 /* the prompt editor is as tall as its text (the box around it scrolls, as it does for the saved text) */
 function ptFit(x){
@@ -123,6 +128,33 @@ function pulseRun(){
   {color:"#e5383b",boxShadow:"0 10px 28px rgba(0,0,0,.78),0 2px 6px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.08),0 0 26px 3px rgba(229,56,59,.5)",offset:.4},
   {color:"#f4f4f4",boxShadow:"0 10px 28px rgba(0,0,0,.78),0 2px 6px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.08),0 0 0 0 rgba(229,56,59,0)"}
  ],{duration:1800,easing:"ease-in-out"});
+}
+/* model data: hidden data is not drawn. Its boxes stay in the page. Only the part of a box that really moves the
+   text below is animated: a column head never gets lower than the reference head beside it, so a box that shrinks
+   past that floor moves nothing, and easing the whole box made the text stop early with a jolt. The move of the text
+   is measured with the boxes closed and open, and the boxes run over exactly that distance. */
+const RVMS=300,RVE="cubic-bezier(.4,0,.2,1)";let RVA=null;
+const mdBoxes=()=>[...document.querySelectorAll(".M .mdbox")];
+/* where the text under the model data starts: the prompt bar (one model) or the first cell (several) */
+function mdY(){const e=document.querySelector(".M .cgx .prow .cc.pc")||document.querySelector(".M .pfw");return e?e.getBoundingClientRect().top:0}
+function mdShut(on){const m=document.querySelector(".M");if(m)m.classList.toggle("mdm",on);void document.body.offsetHeight}
+function mdRun(bs,from,to,op,done){
+ RVA&&RVA.forEach(a=>a.cancel());
+ RVA=bs.map((b,i)=>b.animate([{height:from[i]+"px",opacity:op[0]},{height:to[i]+"px",opacity:op[1]}],{duration:RVMS,easing:RVE,fill:"forwards"}));
+ const a0=RVA[0];if(!a0){done&&done();return}
+ a0.onfinish=()=>{const all=RVA;RVA=null;done&&done();all.forEach(a=>a.cancel())};
+}
+function mdReveal(change){
+ const y0=mdY();change();render();
+ const bs=mdBoxes(),h=bs.map(b=>b.getBoundingClientRect().height),d=Math.max(0,mdY()-y0);
+ mdRun(bs,h.map(x=>Math.max(0,x-d)),h,[0,1]);
+}
+function mdFold(key,change){
+ const bs=mdBoxes();if(!bs.length){change();render();return}
+ const h=bs.map(b=>b.getBoundingClientRect().height),y1=mdY();
+ mdShut(true);const d=Math.max(0,y1-mdY());mdShut(false);
+ S.rvf=key;render();
+ mdRun(bs,h,h.map(x=>Math.max(0,x-d)),[1,0],()=>{S.rvf=null;change();render()});
 }
 function afterRender(){
  pulseRun();
@@ -184,10 +216,12 @@ function act(a,d,el,ev){
   case "mclose":if(S.pv){pvClose();return true}if(S.tx&&S.tx.ret)txBack();else mdlClose();return true;
   case "e0pk":{
    thide();const u=d.uid,p=S.e0pk||{};
-   if(p.all){const o={};B.tests.forEach(t=>{o[t.uid]=true});delete o[u];S.e0pk=o}else if(p[u])delete p[u],S.e0pk=p;else S.e0pk=Object.assign({},p,{[u]:true});
-   render();return true}
-  case "e0all":thide();S.e0pk={all:true};render();return true;
-  case "e0hide":thide();S.e0pk={};render();return true;
+   const flip=()=>{if(p.all){const o={};B.tests.forEach(t=>{o[t.uid]=true});delete o[u];S.e0pk=o}else if(p[u])delete p[u],S.e0pk=p;else S.e0pk=Object.assign({},p,{[u]:true})};
+   if(S.rvf||RVA)return true;
+   if(pk0(u))mdFold(u,flip);else mdReveal(flip);
+   return true}
+  case "e0all":thide();S.rvf=null;S.e0pk={all:true};render();return true;
+  case "e0hide":thide();S.rvf=null;S.e0pk={};render();return true;
   case "tmode":S.tmode=d.v;if(d.v==="s"&&S.si<0)S.si=0;S.scm=false;render();return true;
   case "cmpm":if(S.src){S.src=false;S.dd=false}else S.dd=!S.dd;render();return true;
   case "srcv":S.src=true;S.dd=false;render();return true;
@@ -238,6 +272,7 @@ function act(a,d,el,ev){
  switch(a){
   case "mdd":f.dd=f.dd==="set"?false:"set";f.cp=false;render();return true;
   case "mmadd":f.dd=f.dd==="add"?false:"add";f.cp=false;render();return true;
+  case "hcheck":{const h=B.hosts.find(x=>x.id===d.host);if(h&&h.check&&h.check.state!=="idle")return true;post("/api/hosts/check",{host:d.host}).then(()=>{if(typeof getBundle==="function")getBundle()});return true}
   case "mmodel":if(f.dd==="add"&&f.arms.length<MAXARMS){f.arms.push(newArm(d.v));f.cur=f.arms.length-1}else applyModel(f.arms[f.cur],d.v);f.dd=false;render();return true;
   case "mchip":f.cur=+d.i;render();return true;
   case "mchipx":{const i=+d.i;if(f.arms.length>1){f.arms.splice(i,1);if(i<f.cur||f.cur>=f.arms.length)f.cur=Math.max(0,f.cur-1)}render();return true}
@@ -451,7 +486,7 @@ function phOf(t){
   to=pd.dataset.to;w=pd.dataset.w;K=pd.dataset.k;g=pd.dataset.g;
  }else if(dg){
   const sc=dg.closest(".psc"),v=+dg.dataset.v;
-  to=sc.dataset.bt;w=v>0?"Worse":v<0?"Better":"Same";K=sc.dataset.k;g=sc.dataset.g;
+  to=sc.dataset.bt;w=cmpWord(v);K=sc.dataset.k;g=sc.dataset.g;
  }else return null;
  const key="d|"+K+"|"+to+"|"+g;
  if(to==="ref"){
@@ -508,15 +543,12 @@ function phCardEl(){
 function phCardHTML(c){return `<div class="hvh"><b>Column ${c.to+1}</b><span class="hvl">${esc(c.w)}</span></div><p>${esc(phText(c))}</p>`}
 function phPlace(c){
  const el=CARD.el;if(!el||!c.cell||!c.cell.isConnected)return;
- const r=c.cell.getBoundingClientRect(),w=(LAY&&LAY.cw)||r.width,vw=innerWidth,vh=innerHeight;
- const rr=vw-8-(r.right+8),lr=r.left-8-8;
- /* the card stands on the side where its column is hidden and slides in from there */
- const hs=c.to<S.cpos?"l":"r",os=hs==="r"?"l":"r",room={r:rr,l:lr};
- let side=hs,cw=w;
- if(room[hs]>=w)side=hs;else if(room[os]>=w)side=os;else{side=room[hs]>=room[os]?hs:os;cw=Math.max(160,Math.min(w,room[side]))}
+ const r=c.cell.getBoundingClientRect(),w=Math.round(r.width),vw=innerWidth,vh=innerHeight;
+ /* the card stands on the side where its column is, over the area of the column next to the hovered one, and slides in from there */
+ const hs=c.to<S.cpos?"l":"r",cw=Math.min(w,vw-16);
  el.style.width=cw+"px";
  const h=el.offsetHeight;
- el.style.left=(side==="r"?r.right+8:r.left-8-cw)+"px";
+ el.style.left=Math.max(8,Math.min(vw-8-cw,hs==="r"?r.right:r.left-cw))+"px";
  /* the card's text stands level with the text of the cell: its header goes above that line */
  const pt=c.cell.querySelector(".pt"),ty=pt?pt.getBoundingClientRect().top:r.top,cp=el.querySelector(".hvi p"),py=cp?cp.offsetTop:0;
  el.style.top=Math.max(8,Math.min(ty-py,vh-8-h))+"px";

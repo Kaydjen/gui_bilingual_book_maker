@@ -98,10 +98,11 @@ async function post(path,body){
  }catch(e){serverDown();return null}
 }
 function busy(){const s=B&&B.status;return !!(s&&(s.running||(B.queue&&B.queue.length&&!s.paused)))}
+const checking=()=>!!(B&&B.hosts&&B.hosts.some(h=>h.check&&h.check.state!=="idle"))
 function livePoll(){
  clearTimeout(pollT);
  if(STATIC||passive)return;
- pollT=setTimeout(async()=>{if(!pinging&&!passive)await getBundle();livePoll()},busy()?2000:down?1500:6000);
+ pollT=setTimeout(async()=>{if(!pinging&&!passive)await getBundle();livePoll()},busy()||checking()?2000:down?1500:6000);
 }
 async function pingLoop(){
  if(STATIC)return;
@@ -193,7 +194,7 @@ function probsHTML(){
 /* while a host has no model list, ask it again every 2 minutes */
 setInterval(()=>{if(B&&!RO()&&!document.hidden&&B.hosts.some(h=>h.models_error))post("/api/hosts/refresh",{})},120000);
 function segHTML(){
- if(S.test!=null||S.ps)return hseg([["wanted","What we wanted","Back to the experiment"],["got","What we got","Back to the experiment"]],null,"seg");
+ if(S.test!=null||S.ps)return "";
  return hseg([["wanted","What we wanted"],["got","What we got"]],S.seg,"seg");
 }
 function hdrHTML(){
@@ -351,6 +352,7 @@ function render(){
  if(!B)return;
  const hd=$("hdr"),nh=document.createElement("div");nh.innerHTML=hdrHTML();
  if(!hd.firstChild)hd.innerHTML=nh.innerHTML;else morphKids(hd,nh);
+ $("site").classList.toggle("nsg",!segHTML());
  const Lh=$("L"),oi=$("Li");
  const li=document.createElement("div");li.id="Li";li.className="scr";li.innerHTML=left();
  if(!oi){Lh.innerHTML="";Lh.appendChild(li);Lh.insertAdjacentHTML("beforeend",FDI)}else morph(oi,li);

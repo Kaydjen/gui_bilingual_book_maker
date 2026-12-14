@@ -1,6 +1,7 @@
 "use strict";
 /* E0: texts and passages. A passage is a set of source sentences of one version of a text. */
 const TKI='<svg class="tk" viewBox="0 0 12 12"><path d="M2.5 6.3l2.3 2.3 4.7-5"/></svg><svg class="dh" viewBox="0 0 12 12"><path d="M3 6h6"/></svg>';
+const PENI='<svg viewBox="0 0 12 12" class="i12"><path d="M2 10l.5-2.4 5.9-5.9a1 1 0 011.4 0l.6.6a1 1 0 010 1.4L4.5 9.5 2 10zM7.3 2.8l1.9 1.9"/></svg>';
 const sidKey=id=>{const m=SID.exec(id);return m?[+m[1],+m[2]]:[0,0]};
 const sidCmp=(a,b)=>{const x=sidKey(a),y=sidKey(b);return x[0]-y[0]||x[1]-y[1]};
 const passUsed=p=>B.tests.filter(t=>(t.passages||[]).includes(p.uid)).length;
@@ -40,7 +41,7 @@ function psAutoName(s){
 }
 
 /* A target is what a click picks: one source sentence together with its reference sentence, or a whole paragraph
-   (a paragraph whose sentences do not pair one to one). Both halves of a target carry the same data-tg. */
+   (a paragraph whose sentences do not pair one to one), or a matched group of several sentences. Both halves of a target carry the same data-tg. */
 function psRows(tx,ver,sel,ed,allow){
  if(!ver||!ver.split)return `<p class="prose" style="text-align:center">This text version has no sentence split</p>`;
  const sp=ver.split,rows=[];
@@ -50,10 +51,21 @@ function psRows(tx,ver,sel,ed,allow){
   const c=ids.filter(id=>sel.has(id)).length,st=c===0?"":c===ids.length?" all":" part";
   const pr=ver.pairs.find(x=>x.p===pn),whole=!pr||pr.pairs==="whole",rf=sp.reference[i]||[];
   const sn=(t,idl,tg,w)=>`<span class="sn${idl.every(x=>sel.has(x))?" in":""}" data-tg="${tg}" data-ids="${idl.join(" ")}"${w?' data-w="1"':""}>${esc(t)}</span>`;
-  const left=ss.map((s,j)=>whole?sn(s,ids,"p"+pn,1):allow&&!allow.has(all[j])?"":sn(s,[all[j]],all[j])).filter(Boolean).join(" ");
-  const right=rf.map((s,j)=>whole||!all[j]?sn(s,ids,"p"+pn,1):allow&&!allow.has(all[j])?"":sn(s,[all[j]],all[j])).filter(Boolean).join(" ");
+  /* a whole paragraph is one target (one span per side); a paired paragraph has one target per pair or group */
+  let left,right;
+  if(whole){
+   left=sn(ss.join(" "),ids,"p"+pn,1);
+   right=rf.length?sn(rf.join(" "),ids,"p"+pn,1):"";
+  }else{
+   const tg=pr.pairs.map(x=>({x,idl:(x.ids||[x.id]).filter(i=>!allow||allow.has(i))})).filter(o=>o.idl.length);
+   left=tg.map(o=>sn(o.x.source,o.idl,o.x.id)).join(" ");
+   right=tg.map(o=>sn(o.x.reference,o.idl,o.x.id)).join(" ");
+  }
   const gut=ed?`<span class="pgut" data-act="psp" data-p="${pn}" data-tip="Paragraph ${pn}: click to pick or drop all of it. Shift-click picks a range of paragraphs.<br>Click a sentence to pick it together with its reference sentence."><i class="pbx">${TKI}</i></span>`:`<span class="pgut" data-tip="Paragraph ${pn} of the text">${pn}</span>`;
-  rows.push(`<div class="prow${st}" data-p="${pn}">${gut}<div class="pl"><p class="pt">${left}</p></div><div class="pc"><p class="pt">${right}</p>${whole?`<span class="qw" data-tip="The sentences of this paragraph do not pair one to one with the reference, so it is picked and rated as a whole paragraph.">whole</span>`:""}</div></div>`);
+  /* the pencil: only on a pick screen, only where the code could not pair the sentences (whole) or the user matched them by hand */
+  const vn=Object.keys(tx&&tx.versions||{}).find(k=>tx.versions[k]===ver),hand=((tx&&tx.align&&tx.align[vn]||{})[pn]||[]).length>0;
+  const pen=ed&&!RO()&&vn&&ss.length&&rf.length&&(hand||(whole&&ss.length!==rf.length))?`<span class="pgpen${hand?" on":""}" data-act="mmopen" data-p="${pn}" data-tip="Match sentences by hand">${PENI}</span>`:"";
+  rows.push(`<div class="prow${st}" data-p="${pn}"><div class="pgw">${gut}${pen}</div><div class="pl"><p class="pt">${left}</p></div><div class="pc"><p class="pt">${right}</p></div></div>`);
  });
  return rows.join("");
 }
@@ -108,6 +120,7 @@ function psView(){
 }
 /* the read-only reader as a layer over the New test window */
 function pvHTML(){
+ if(S.pv&&S.pv.mm)return mmHTML();
  const p=S.pv&&X.passages[S.pv.uid];if(!p)return "";
  const c=passCount(p.sentences),tx=textOf(p.text),ver=tx&&tx.versions[String(p.text_v)];
  return `<div class="mbk" data-act="pvclose"></div><div class="modal nt2 pvm"><div class="mhd2"><span></span><span class="mtt">${esc(passTitle(p))}${pidTag(p)}</span><span class="mhr"><span class="mx2" data-act="pvclose" data-tip="Close. Esc or the Back button of the mouse closes it too.">${XIC}</span></span></div><div class="mbd scr"><div class="psh"><div class="psm">${psMeta(tx,c,null)}</div></div>${psReader(tx,ver,new Set(p.sentences),false)}</div></div>`;
@@ -165,6 +178,7 @@ function psBack(){
 function psSelect(ids,on){const set=new Set(S.ps.ids);ids.forEach(x=>on?set.add(x):set.delete(x));S.ps.ids=[...set].sort(sidCmp)}
 function idsOfPara(pn){const ver=psVerOf(S.ps);return ver&&ver.split&&ver.split.source[pn-1]?ver.split.source[pn-1].map((_,j)=>"p"+pn+".s"+(j+1)):[]}
 function psAct(a,d,ev){
+ if(mmAct(a,d))return true;
  if(a==="pslist"){psGo(()=>{S.test=null;S.m=null;S.ps={v:"list"}});return true}
  if(a==="back"&&S.ps){psBack();return true}
  if(a==="psview"){psGo(()=>{S.ps={v:"view",uid:d.uid}});return true}
@@ -271,3 +285,78 @@ document.addEventListener("click",e=>{
  const tg=hvCalc(e.clientX,e.clientY,false);
  if(tg){hvSet(tg);psPick(tg,e)}
 });
+
+
+/* ---- matching sentences by hand: a window over the page (it uses the layer of the read-only passage window).
+   S.pv.mm = {text, v, p, a, b}: a / b = the selected run [first, last] of unmatched sentences (1-based) of the source / reference. */
+function mmOpen(pn){
+ const s=S.ps,tx=s&&textOf(s.text);if(!tx)return;
+ const v=s.tv||tx.version;
+ ctxClose();thide();S.pv={mm:{text:s.text,v:String(v),p:pn,a:null,b:null,busy:false}};
+ try{history.pushState({pv:1},"")}catch(x){}render();
+}
+function mmData(){
+ const m=S.pv&&S.pv.mm,tx=m&&X.texts[m.text],ver=tx&&tx.versions&&tx.versions[m.v],sp=ver&&ver.split;
+ if(!sp||!sp.source[m.p-1]||!sp.reference[m.p-1])return null;
+ const groups=(((tx.align||{})[m.v]||{})[m.p]||[]).slice().sort((x,y)=>x.src[0]-y.src[0]);
+ const ma=new Set(),mb=new Set();
+ groups.forEach(g=>{for(let i=g.src[0];i<=g.src[1];i++)ma.add(i);for(let i=g.ref[0];i<=g.ref[1];i++)mb.add(i)});
+ return {m,tx,src:sp.source[m.p-1],ref:sp.reference[m.p-1],groups,ma,mb};
+}
+/* does a live grade, rank or comparison of any test rest on a sentence of the group? (the server checks the same and has the last word) */
+function mmRated(d,g){
+ const ids=new Set();for(let i=g.src[0];i<=g.src[1];i++)ids.add("p"+d.m.p+".s"+i);
+ return B.tests.some(t=>{
+  const mine=uid=>{const r=t.requests.find(x=>x.uid===uid),p=r&&X.passages[r.passage];return !!p&&p.text===d.m.text&&String(p.text_v)===d.m.v};
+  return (t.grades||[]).some(x=>x.unit==="s"&&ids.has(x.anchor)&&(x.grade!=null||x.rank)&&mine(x.request))
+   ||(t.comparisons||[]).some(x=>x.unit==="s"&&ids.has(x.anchor)&&x.score!=null&&mine(x.a));
+ });
+}
+function mmSide(list,matched,sel,side){
+ return list.map((t,k)=>{
+  const i=k+1;
+  if(matched.has(i))return `<span class="ms dm">${esc(t)}</span>`;
+  return `<span class="ms${sel&&i>=sel[0]&&i<=sel[1]?" on":""}" data-act="mmsel" data-side="${side}" data-i="${i}">${esc(t)}</span>`;
+ }).join(" ");
+}
+function mmHTML(){
+ const d=mmData();if(!d)return "";
+ const m=d.m,done=d.ma.size===d.src.length&&d.mb.size===d.ref.length,on=!!(m.a&&m.b);
+ const rows=d.groups.map(g=>{
+  const rated=mmRated(d,g),tip=rated?"This pair is rated in a test, so it stays":"Take this pair apart";
+  return `<div class="mmr" data-g="${g.uid}"><p class="pt">${esc(d.src.slice(g.src[0]-1,g.src[1]).join(" "))}</p><p class="pt">${esc(d.ref.slice(g.ref[0]-1,g.ref[1]).join(" "))}</p><span class="mmu${rated?" rt":""}" data-act="${rated?"nop":"mmundo"}" data-uid="${g.uid}" data-tip="${aq(tip)}">Undo</span></div>`;
+ }).join("");
+ return `<div class="mbk" data-act="pvclose"></div><div class="modal nt2 pvm mmm"><div class="mhd2"><span></span><span class="mtt">Match sentences</span><span class="mhr"><span class="mx2" data-act="pvclose" data-tip="Close. Esc or the Back button of the mouse closes it too.">${XIC}</span></span></div>`
+  +`<div class="mbd scr"><div class="mmw${done?" done":""}"><div class="chd"><span data-tip="The text to translate">Source</span><span data-tip="The human translation. Tests are compared with it.">Reference</span></div>`
+  +`<div class="mmt"><p class="pt">${mmSide(d.src,d.ma,m.a,"a")}</p><p class="pt">${mmSide(d.ref,d.mb,m.b,"b")}</p></div>`
+  +`<div class="mmg"><span class="mpl main nx${on?" on":""}" data-act="${on?"mmgo":"nop"}">Match</span></div>`
+  +`<div class="mml">${rows}</div></div></div></div>`;
+}
+/* a click on sentence i of one side: extends the run by one at either end, drops a selected end, else starts a new run */
+function mmClick(sel,i){
+ if(!sel)return [i,i];
+ const [lo,hi]=sel;
+ if(i>=lo&&i<=hi){
+  if(lo===hi)return null;
+  if(i===lo)return [lo+1,hi];
+  if(i===hi)return [lo,hi-1];
+  return [i,i];
+ }
+ if(i===lo-1)return [i,hi];
+ if(i===hi+1)return [lo,i];
+ return [i,i];
+}
+function mmAct(a,d){
+ if(a==="mmopen"){mmOpen(+d.p);return true}
+ if(!S.pv||!S.pv.mm)return false;
+ const m=S.pv.mm;
+ if(a==="mmsel"){const k=d.side==="a"?"a":"b";m[k]=mmClick(m[k],+d.i);render();return true}
+ if(a==="mmgo"){
+  if(!m.a||!m.b||m.busy)return true;
+  m.busy=true;
+  post("/api/align",{text:m.text,version:+m.v,p:m.p,src:m.a,ref:m.b}).then(j=>{m.busy=false;if(j){m.a=null;m.b=null}if(S.pv&&S.pv.mm===m)render()});
+  return true;
+ }
+ if(a==="mmundo"){post("/api/align/undo",{uid:d.uid}).then(()=>{if(S.pv&&S.pv.mm===m)render()});return true}
+ return false;
+}

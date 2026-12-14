@@ -24,6 +24,16 @@ function modelChoices(){
  });
  return out;
 }
+/* a dim row at the bottom of the model list: ask the host which of its models work on these keys */
+function checkRows(){
+ return B.hosts.filter(h=>h.check).map(h=>{
+  const c=h.check,busy=c.state==="queued"||c.state==="running";
+  const at=c.at?new Date(c.at).toLocaleString([],{dateStyle:"medium",timeStyle:"short"}):"";
+  const tip="Sends one short request per model to see which work on these keys."+(at?"<br>Last check: "+aq(at):"<br>Not checked yet")+(c.error?"<br>Last error: "+aq(c.error):"");
+  const lab=busy?"Checking…"+(c.total?" "+(c.done||0)+"/"+c.total:""):"Check models";
+  return `<span class="ddsep"></span><span class="ddk${busy?" busy":""}" data-act="hcheck" data-host="${aq(h.id)}" data-tip="${tip}">${lab}</span>`;
+ }).join("");
+}
 const choiceOf=key=>{for(const g of modelChoices())for(const i of g.items)if(i.key===key)return i;return null};
 function schemaDefaults(host,defaults){
  const o={};host.settings_schema.forEach(s=>{const v=defaults&&defaults[s.key]!==undefined?defaults[s.key]:s.default;o[s.key]=v==null?"":typeof v==="object"?JSON.stringify(v):String(v)});
@@ -40,7 +50,7 @@ function newArm(key){const a={mk:null,set:{},lim:{},cm:""};if(key)applyModel(a,k
 const MAXARMS=8;
 function newForm(){
  const live=B.passages.filter(p=>!p.retired);
- const f={arms:[],cur:0,prompt:B.prompts.length?B.prompts[B.prompts.length-1].uid:null,edit:false,ptext:"",pas:live.length?[live[live.length-1].uid]:[],reps:1,dd:false,cp:false};
+ const f={arms:[],cur:0,goal:"",prompt:B.prompts.length?B.prompts[B.prompts.length-1].uid:null,edit:false,ptext:"",pas:live.length?[live[live.length-1].uid]:[],reps:1,dd:false,cp:false};
  const first=B.models[0]?"m:"+B.models[0].uid:(modelChoices().map(g=>g.items[0]).filter(Boolean)[0]||{}).key;
  f.arms.push(newArm(first));
  f._0=sig(f);
@@ -64,7 +74,7 @@ function draftLoad(){
  let r=null;try{r=JSON.parse(localStorage.getItem(DKEY)||"null")}catch(e){}
  if(!r||!r.f||!B.hosts.length)return;
  const f=r.f,n=newForm();
- f.dd=false;f.cp=false;f._0=r.z||n._0;
+ f.dd=false;f.cp=false;f._0=r.z||n._0;if(f.goal==null)f.goal="";
  f.pas=(f.pas||[]).filter(u=>B.passages.some(p=>p.uid===u&&!p.retired));
  if(f.prompt&&!B.prompts.some(p=>p.uid===f.prompt))f.prompt=n.prompt;
  if(!f.arms&&f.mk!==undefined){f.arms=[{mk:f.mk,set:f.set||{},lim:f.lim||{},cm:f.cm||""}];delete f.mk;delete f.set;delete f.lim;delete f.cm}
@@ -82,7 +92,7 @@ function fromTest(f,t){
   a.set=schemaDefaults(host,x.settings);arms.push(a);
  });
  if(arms.length){f.arms=arms.slice(0,MAXARMS);f.cur=0}
- f.prompt=t.prompt;if(!f.ptext.trim())f.edit=false;f.pas=t.passages.filter(u=>X.passages[u]&&!X.passages[u].retired);f.reps=t.repeats;
+ f.goal=(t.notes&&t.notes.goal)||"";f.prompt=t.prompt;if(!f.ptext.trim())f.edit=false;f.pas=t.passages.filter(u=>X.passages[u]&&!X.passages[u].retired);f.reps=t.repeats;
 }
 function numOrNull(s){const v=String(s).trim();if(v==="")return null;const n=Number(v);return isNaN(n)?NaN:n}
 function collectSettings(f,host){
@@ -109,10 +119,10 @@ const DNI='<svg viewBox="0 0 12 12"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg>';
    the end of the scroll and never show when everything fits. Called after every render, on scroll and on resize. */
 let MORO=null;
 function mdlMore(){
- const m=document.querySelector("#mdl .modal.nt2"),bd=m&&m.querySelector(".mbd"),ft=m&&m.querySelector(".mfoot");
+ const m=document.querySelector("#mdl .modal.nt2"),bd=m&&m.querySelector(".mbd");
  if(!bd||!m.querySelector(".mdn")){if(MORO){MORO.disconnect();MORO=null}return}
- m.style.setProperty("--mfh",(ft?ft.offsetHeight:0)+"px");
- m.classList.toggle("more",bd.scrollHeight-bd.clientHeight>2&&bd.scrollTop+bd.clientHeight<bd.scrollHeight-2);
+ m.style.setProperty("--sbw",Math.max(0,(bd.offsetWidth-bd.clientWidth)/2)+"px");
+ m.classList.toggle("mmore",bd.scrollHeight-bd.clientHeight>2&&bd.scrollTop+bd.clientHeight<bd.scrollHeight-2);
  if(!bd._mo&&window.ResizeObserver){bd._mo=true;if(MORO)MORO.disconnect();MORO=new ResizeObserver(mdlMore);MORO.observe(bd);[...bd.children].forEach(c=>MORO.observe(c))}
 }
 document.addEventListener("scroll",e=>{if(e.target.classList&&e.target.classList.contains("mbd"))mdlMore()},true);
@@ -123,6 +133,8 @@ function testFormHTML(){
  const hd=l=>`<span class="mshd">${l}</span>`;
  const grow=(l,c,tip)=>`<div class="pgr"><span class="pgl" data-tip="${aq(tip)}">${l}</span><div class="pgc">${c}</div></div>`;
  let b="";
+ /* goal: why the test exists, optional */
+ b+=`<div class="msec"><span class="mshd" data-tip="What you want to find out with this test, and why. Optional.">Goal</span><div class="pcd gcd"><div class="pbd"><textarea class="field pe gl" data-f="goal">${esc(f.goal||"")}</textarea></div></div></div>`;
  /* prompt */
  const P=f.prompt?B.prompts.find(p=>p.uid===f.prompt):null;
  const ptx=f.edit?`<textarea class="field pe" data-f="ptext"${f.ph?` style="height:${f.ph}px"`:""}>${esc(f.ptext)}</textarea>`:`<div class="ptx"${P&&!RO()?` data-act="ptxed"`:""}>${esc(P?P.text:"")}</div>`;
@@ -159,11 +171,11 @@ function testFormHTML(){
   `<div class="msec mrep"><div class="mset">${row("Repeats",`<span class="mstp"><span class="mlk" data-act="mrep" data-d="-1" data-tip="One repeat less">−</span><b>${f.reps}</b><span class="mlk" data-act="mrep" data-d="1" data-tip="One repeat more">+</span></span>`,`Each chosen passage is sent ${f.reps===1?"once":f.reps+" times"} within this test.`)}</div></div>`;
  const n=f.arms.length*f.pas.length*f.reps;
  let mm="";
- if(f.dd)mm=`<div class="ddm mdm">`+modelChoices().map(g=>`<span class="ddg">${esc(g.host.title)}</span>`+(g.items.length?g.items.map(i=>`<span class="${i.key===A.mk&&f.dd!=="add"?"on":""}" data-act="mmodel" data-v="${aq(i.key)}">${esc(i.label)}</span>`).join(""):"")).join("")+`</div>`;
+ if(f.dd)mm=`<div class="ddm mdm">`+modelChoices().map(g=>`<span class="ddg">${esc(g.host.title)}</span>`+(g.items.length?g.items.map(i=>`<span class="${i.key===A.mk&&f.dd!=="add"?"on":""}" data-act="mmodel" data-v="${aq(i.key)}">${esc(i.label)}</span>`).join(""):"")).join("")+checkRows()+`</div>`;
  const hist=B.tests.filter(x=>x.state!=="new"||true);
  const cm=f.cp?`<div class="ddm cpm">${hist.length?hist.map(x=>`<span data-act="mcp" data-v="${x.uid}">${esc(x.name)} · ${esc(modelNames(x))} · ${esc((X.prompts[x.prompt]||{name:"?"}).name)}</span>`).join(""):`<span>No test yet</span>`}</div>`:"";
- return `<div class="mbk" data-act="mclose"></div><div class="modal nt2"><div class="mhd2"><span>${B.tests.length?`<span class="gb" data-act="mcopy" data-tip="Start from the settings of a test that was already made">Copy from test</span>`:""}</span><span class="mtt">New test</span><span class="mhr">${MX("Close without adding")}</span></div>`+
-  `<div class="mbd scr">${b}</div><div class="mfd"></div><span class="mdn" data-act="mdown" data-tip="There is more below. Click to scroll down.">${DNI}</span><div class="mfoot c"><span class="mpl main" data-act="mrun" data-tip="${f.arms.length>1?pPlural(f.arms.length,"model")+" × ":""}${pPlural(f.pas.length,"passage")} × ${f.reps===1?"1 repeat":f.reps+" repeats"} = ${pPlural(n,"request")}. Run it from its page.">Add test</span></div>${mm}${cm}</div>`;
+ return `<div class="mbk" data-act="mclose"></div><div class="modal nt2 ntf"><div class="mhd2"><span>${B.tests.length?`<span class="gb" data-act="mcopy" data-tip="Start from the settings of a test that was already made">Copy from test</span>`:""}</span><span class="mtt">New test</span><span class="mhr">${MX("Close without adding")}</span></div>`+
+  `<div class="mscw"><div class="mbd scr">${b}</div><div class="mfade"></div><span class="mdn" data-act="mdown" data-tip="There is more below. Click to scroll down.">${DNI}</span></div><div class="mfoot c"><span class="mpl main" data-act="mrun" data-tip="${f.arms.length>1?pPlural(f.arms.length,"model")+" × ":""}${pPlural(f.pas.length,"passage")} × ${f.reps===1?"1 repeat":f.reps+" repeats"} = ${pPlural(n,"request")}. Run it from its page.">Add test</span></div>${mm}${cm}</div>`;
 }
 const newTx=ret=>({name:"",origin:"",src_lang:"en",tgt_lang:"ru",source:"",reference:"",label_source:"private",label_reference:"private",source_author:"",source_links:[],reference_author:"",reference_links:[],ret:ret||null});
 function txBack(){const r=S.tx&&S.tx.ret;mdlClose(r?()=>{S.m=r;render()}:undefined)}
@@ -244,7 +256,7 @@ async function addTest(){
    const np=B.prompts.find(p=>!known.has(p.uid));if(!np)return;puid=np.uid;
   }
   const known=new Set(B.tests.map(t=>t.uid));
-  const j=await post("/api/test",{arms,prompt:puid,passages:f.pas,repeats:f.reps});
+  const goal=(f.goal||"").trim(),j=await post("/api/test",Object.assign({arms,prompt:puid,passages:f.pas,repeats:f.reps},goal?{goal}:{}));
   if(!j)return;
   const nt=B.tests.find(t=>!known.has(t.uid));
   f.done=true;draftDrop();
@@ -272,7 +284,7 @@ function ncOpen(uid,k,el){
  const t=X.tests[uid];if(!t)return;
  ncClose(true);
  const c=document.createElement("div");c.id="ncard";
- c.innerHTML=`<textarea class="field" rows="4" ${RO()?"readonly":""} placeholder="Your note">${esc((t.notes||{})[k]||"")}</textarea>`;
+ c.innerHTML=`<textarea class="field" rows="4" ${RO()?"readonly":""} placeholder="${k==="goal"?"Goal":"Your note"}">${esc((t.notes||{})[k]||"")}</textarea>`;
  $("site").appendChild(c);
  const sr=$("site").getBoundingClientRect(),r=el.getBoundingClientRect();
  c.style.left=Math.max(8,Math.min(r.left-sr.left+r.width/2-c.offsetWidth/2,sr.width-c.offsetWidth-8))+"px";
@@ -296,7 +308,7 @@ function ncClose(quick){
  if(quick){c.remove();return}
  c.animate([{opacity:1},{opacity:0}],{duration:160,fill:"forwards"}).onfinish=()=>c.remove();
 }
-document.addEventListener("mousedown",e=>{if(NC&&!e.target.closest("#ncard")&&!e.target.closest(".nt,.pnb"))ncClose()},true);
+document.addEventListener("mousedown",e=>{if(NC&&!e.target.closest("#ncard")&&!e.target.closest(".nt,.pnb,.gw"))ncClose()},true);
 
 /* ---- the prompt card (tooltip with the full text) */
 function pcardHTML(id){

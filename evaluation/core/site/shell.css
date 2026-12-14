@@ -916,7 +916,6 @@ textarea.field.cmi{height:44px;margin-top:6px}
 .mhd .spc{flex:1}
 .btn.ico{padding:3px 8px;display:inline-flex;align-items:center}
 .mbd{overflow-y:auto;padding:0 20px 84px;min-height:0}
-.mfd{position:absolute;left:0;right:0;bottom:0;height:78px;border-radius:0 0 16px 16px;background:linear-gradient(transparent,#121212 70%);pointer-events:none}
 .modal .fdet{bottom:18px;z-index:6}
 .msl{color:var(--dim);font-size:12px;font-weight:600;margin:20px 0 8px;display:block}
 .mg{margin:0 0 8px}
@@ -1026,7 +1025,7 @@ td.zr .vx>.vov{left:auto;right:0}
 /* M58: New test window in the controls of the app (novelgui QML): small-caps section heads, rows with a soft
    hover / selected background, CheckMark box, Segmented well with a lifted chosen part, DropDown card for the model,
    foot: closing button left, the action right. The window keeps its DOM between clicks: sizes animate, new parts fade in */
-.mbk{background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.mbk{background:rgba(0,0,0,.72);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 .modal{background:#0c0c0c;width:min(640px,94%);overflow:visible}
 .mhd{padding:18px 20px 4px 24px}
 .mbd{padding:0 18px 8px 18px;overflow-y:auto;min-height:0}
@@ -1415,12 +1414,6 @@ td.zr .vx>.vov{left:auto;right:0}
 .cgh .cl3.e{opacity:0;pointer-events:none}
 
 /* New test window: more content below shows as a faded bottom edge and a round lifted button */
-.modal .mfd{position:absolute;left:0;right:0;bottom:var(--mfh,70px);height:64px;background:linear-gradient(to top,#121212,rgba(18,18,18,0));pointer-events:none;opacity:0;transition:opacity 350ms ease;z-index:5}
-.modal .mdn{position:absolute;left:50%;bottom:calc(var(--mfh,70px) + 10px);margin-left:-16px;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#171717;box-shadow:var(--sh2),var(--hl);color:var(--dim);cursor:pointer;opacity:0;pointer-events:none;transition:opacity 350ms ease,background-color 350ms ease,color var(--t-fast) var(--ease);z-index:6}
-.modal.more .mfd{opacity:1}
-.modal.more .mdn{opacity:1;pointer-events:auto}
-.modal .mdn:hover{background:#242424;color:var(--bright)}
-.modal .mdn svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 /* repeat link: one toggle left of the repeat numbers */
 .cgh .cl2{display:flex;align-items:center;position:relative}
 .rsl{position:absolute;left:-26px;top:50%;margin-top:-11px;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;color:var(--faint);cursor:pointer;user-select:none;transition:color var(--t-fast) var(--ease)}
@@ -1456,3 +1449,99 @@ a.lkb:hover{color:#e6e6e6}
 .lkx{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;color:var(--faint);cursor:pointer;transition:color var(--t-fast) var(--ease)}
 .lkx:hover{color:#e6e6e6}
 .lkx svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
+
+/* ---- E0y: New test window. One fixed height (nothing changes size while typing or scrolling), the body scrolls
+   in its own box, the footer stays outside it. The fade at the bottom of the scroll box is the window colour, so
+   it reads as the content thinning out; the round button sits in it. Both show only while more is below. */
+.modal{--mbg:#0c0c0c}
+.modal.ntf{height:min(860px,92%);max-height:92%}
+.ntf .mscw{position:relative;flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+.ntf .mscw>.mbd{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-gutter:stable both-edges}
+.ntf .mfoot{flex:none}
+.mfade{position:absolute;left:var(--sbw,8px);right:var(--sbw,8px);bottom:0;height:96px;pointer-events:none;z-index:5;opacity:0;transition:opacity var(--t-slow) var(--ease);
+ background:linear-gradient(to top,var(--mbg) 0%,rgba(12,12,12,.94) 10%,rgba(12,12,12,.8) 24%,rgba(12,12,12,.58) 40%,rgba(12,12,12,.36) 56%,rgba(12,12,12,.18) 72%,rgba(12,12,12,.06) 88%,rgba(12,12,12,0) 100%)}
+.mdn{position:absolute;left:50%;bottom:12px;margin-left:-16px;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#171717;box-shadow:var(--sh2),var(--hl);color:var(--dim);cursor:pointer;opacity:0;pointer-events:none;z-index:6;
+ transition:opacity var(--t-slow) var(--ease),background-color var(--t-fast) var(--ease),color var(--t-fast) var(--ease),transform var(--t-press) var(--ease)}
+.modal.mmore .mfade{opacity:1}
+.modal.mmore .mdn{opacity:1;pointer-events:auto}
+.mdn:hover{background:#242424;color:var(--bright)}
+.mdn:active{background:#1c1c1c;transform:scale(.94)}
+.mdn svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* goal field of the New test window */
+.gcd .pbd{min-height:0;max-height:none;padding:12px 18px}
+.pbd textarea.field.pe.gl{height:64px;min-height:64px;font-size:13px;line-height:1.55}
+.cgh .cl1 .cst{margin-left:auto}
+/* hand buttons: a dark round area lifts under the pointer, like the other buttons */
+.rt,.rk{border-radius:15px;transition:color var(--t-fast) var(--ease),background-color var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease),transform var(--t-press) var(--ease),opacity var(--t-base) var(--ease)}
+.rk{padding:0 9px;height:26px;display:inline-flex;align-items:center}
+.rt:hover,.rk:hover{background:#171717;box-shadow:var(--sh1),var(--hl);color:var(--bright);transition-duration:var(--t-fast)}
+.rt:active,.rk:active{background:#121212;box-shadow:none;transform:scale(.94);transition-duration:var(--t-press)}
+.rt.on:hover,.rk.on:hover{color:#b4b4b4}
+.prs.ro .rt:hover,.prs.ro .rk:hover{background:transparent;box-shadow:none;color:inherit}
+.prs.ro .rt:active,.prs.ro .rk:active{transform:none}
+.prs.ro .rt:hover{color:#6a6a6a}.prs.ro .rt.on:hover{color:#b4b4b4}
+.prs.ro .rk:hover{color:#8a8a8a}.prs.ro .rk.on:hover{color:#b4b4b4}
+/* the card of a column that is off screen reads like a column: the same font, size, line height, width and side padding */
+#hvc .hvi,#hvc .hvo2{padding:12px 20px 14px}
+#hvc p{font-size:15px;line-height:1.7}
+#hvc .hvh{margin-bottom:4px}
+/* the goal of a test */
+.gw{position:relative;margin:2px 0 6px;cursor:pointer}
+.gw .gtx{margin:0;max-width:760px;color:var(--dim);font-size:13px;line-height:1.55;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:pre-line;transition:color var(--t-fast) var(--ease)}
+.gw:hover .gtx{color:#a8a8a8}
+.gw.em{height:22px;margin:0}
+.gw.em .gad{display:inline-block;color:var(--faint);font-size:12px;opacity:0;transition:opacity var(--t-base) var(--ease),color var(--t-fast) var(--ease)}
+.gw.em:hover .gad,.gw.em:has(+ .thw:hover) .gad{opacity:1}
+.gw.em .gad:hover{color:var(--dim)}
+/* the count is a fixed, contained box: its layout never joins the list's, so the list slide stays smooth */
+.xr .rq{flex:none;margin-left:8px;color:var(--faint);font-size:11.5px;font-variant-numeric:tabular-nums;contain:strict;width:32px;height:14px;line-height:14px;text-align:right}
+.xr.cur .rq,.xr:hover .rq{color:var(--dim)}
+.ddm .ddk{color:var(--dim);font-size:12.5px}
+.ddm .ddk.busy{cursor:default;animation:cpl 1.6s ease-in-out infinite}
+.ddm .ddk.busy:hover{background:none;color:var(--dim)}
+
+/* E0y step 9: matching sentences by hand. The pencil sits under the paragraph checkbox; the window is a layer like the passage window. */
+.pgw{display:flex;flex-direction:column;align-items:center;gap:8px}
+.pgpen{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;color:#444;cursor:pointer;border-radius:50%;transition:color var(--t-fast) var(--ease)}
+.pgpen.on{color:#6c6c6c}
+.pgpen:hover{color:#ececec}
+.pgpen svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
+.modal.mmm{height:min(640px,92%);--mbg:#0c0c0c}
+.mmm .mbd{flex:1 1 auto;padding:0 40px 28px;scrollbar-gutter:stable both-edges}
+.mmw .chd{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:48px;margin:10px 0 6px}
+.mmw .chd>span{text-align:center;cursor:default}
+.mmt,.mmr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:48px}
+.mmt{padding:6px 12px;user-select:none;-webkit-user-select:none}
+.mmw .pt{font-size:14.5px;margin:0}
+.mmt .ms{color:#a4a4a4;cursor:pointer;border-radius:4px;transition:color var(--t-fast) var(--ease),background-color var(--t-base) var(--ease)}
+.mmt .ms:hover{color:#e8e8e8}
+.mmt .ms.on,.mmt .ms.on:hover{color:#fff;background:rgba(255,255,255,.1)}
+.mmt .ms.dm,.mmt .ms.dm:hover{color:#505050;cursor:default;background:none}
+.mmg{height:56px;display:flex;align-items:center;justify-content:center}
+.mmg .mpl{opacity:0;transform:translateY(6px);pointer-events:none;transition:opacity var(--t-base) var(--ease),transform var(--t-base) var(--ease),background-color var(--t-fast) var(--ease),color var(--t-fast) var(--ease)}
+.mmg .mpl.on{opacity:1;transform:none;pointer-events:auto}
+.mml{display:flex;flex-direction:column;gap:6px}
+.mmr{position:relative;padding:12px 12px 34px;border-radius:8px;background:rgba(255,255,255,.025);animation:mmin var(--t-slow) var(--ease)}
+.mmr .pt{color:#d2d2d2}
+.mmu{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);height:22px;padding:0 12px;display:inline-flex;align-items:center;border-radius:11px;background:#171717;color:var(--bright);font-size:12px;box-shadow:var(--sh1),var(--hl);cursor:pointer;opacity:0;pointer-events:none;transition:opacity var(--t-fast) var(--ease),background-color var(--t-fast) var(--ease)}
+.mmr:hover .mmu{opacity:1;pointer-events:auto}
+.mmu:hover{background:#202020}
+.mmu:active{background:#121212;transition-duration:var(--t-press)}
+.mmu.rt,.mmu.rt:hover{background:#171717;color:var(--faint);cursor:default;box-shadow:none}
+@keyframes mmin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+/* model data boxes (E0y F1): always in the page; open / shut at once, the motion is run by actions.js mdRun */
+.mdbox{display:grid;grid-template-rows:0fr;opacity:0;overflow:hidden}
+.mdbox.on{grid-template-rows:1fr;opacity:1}
+.M.mdm .mdbox{grid-template-rows:0fr!important}
+.mdbox>.mdbi{min-height:0;overflow:hidden}
+.thm .mdnx b{display:block;font-size:21px;font-weight:600;color:#fff;line-height:1.3;white-space:nowrap;cursor:default}
+.thm .mdnx{width:100%;justify-items:center}
+.cgh.dc .mdhx{width:100%;margin-top:-6px}
+.cgh.dc .mdhx .cl3{padding-top:6px}
+.cgh .mdtx{opacity:0;transition:opacity 220ms var(--ease)}
+.cgh .mdtx.on{opacity:1;transition:opacity 260ms 80ms var(--ease)}
+/* pages without the segmented control (a test, passages): the page rises into the empty header band */
+#site.nsg #hdr{position:absolute;top:0;left:0;right:0;pointer-events:none}
+#site.nsg #hdr .hl0>*,#site.nsg #hdr .hst{pointer-events:auto}
+#site.nsg .L{top:48px}
+#site.nsg .M{padding-top:14px}

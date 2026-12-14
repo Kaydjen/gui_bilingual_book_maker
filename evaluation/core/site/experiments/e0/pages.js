@@ -1,6 +1,10 @@
 "use strict";
 /* E0 pages: the list, Wanted, Got, the test page. */
 const pk0=uid=>!!(S.e0pk&&(S.e0pk.all||S.e0pk[uid]));
+/* model data while it folds away: still drawn (so it can shrink), but the box is closed */
+const pkFold=uid=>!!(S.rvf&&(S.rvf==="all"||S.rvf===uid));
+/* the box of model data is always in the page, so a reveal only opens it: nothing else is rebuilt */
+const mdBox=(on,inner,c)=>`<div class="mdbox${c?" "+c:""}${on?" on":""}"><div class="mdbi">${inner}</div></div>`;
 const VTIP="Hidden for a blind rating. Open the test and click Show model data.";
 const VSHOW="Hidden for a blind rating. Open after you have rated: the models can sway your answers.";
 const dots=w=>"•".repeat(Math.max(3,Math.min(9,Math.round(w/12))));
@@ -16,6 +20,14 @@ const qmk=ts=>`<span class="lmk qm" data-tip="${ts==="queued"?"Waiting in the qu
 const cutmk=n=>`<span class="lmk cut" data-tip="${pPlural(n,"request")} hit the token limit and stop mid-text">${SVG.tri}</span>`;
 
 /* ---- the list: E0 only */
+const goalOf=t=>String((t.notes&&t.notes.goal)||"").trim();
+const goalTip=t=>aq(goalOf(t)).replace(/\n/g,"<br>");
+/* how many requests the test has sent; the tip says how they went */
+function reqSentHTML(t){
+ const r=t.request_counts;if(!r||r.sent==null)return "";
+ const n=r.sent||0,a=r.answered||0,f=r.failed||0;
+ return `<span class="rq" data-tip="${n} request${n===1?"":"s"}: ${a} answered, ${f} failed">${n}</span>`;
+}
 function left(){
  const home=S.test==null&&!S.ps;
  let h=`<div class="xr${home?" sel":""}" data-act="exp"><span class="id">E0</span><span class="nm">Prompt</span>${RO()?"":PLUS}</div>`;
@@ -23,7 +35,7 @@ function left(){
  testList().forEach(t=>{
   const ts=t._.ts,pc=t._.total?Math.round(t._.done/t._.total*100):0;
   const mk=ts==="queued"||ts==="paused"?qmk(ts):t._.cut.length&&!t._.planned.length?cutmk(t._.cut.length):ts==="done"?`<span class="lmk done" data-tip="Done">${SVG.tick}</span>`:"";
-  h+=`<div class="xr run${S.test===t.uid&&!S.ps?" cur":""}" data-act="run" data-uid="${t.uid}" data-name="${aq(t.name)}"><span class="nm">${esc(t.name)} <span class="d">· ${esc(promptOf(t).name)}${pk0(t.uid)?" · "+esc(modelNames(t)):""}</span></span>${mk}${ts==="running"?`<span class="bar live" data-tip="Running"><i style="width:${pc}%"></i></span>`:""}</div>`;
+  h+=`<div class="xr run${S.test===t.uid&&!S.ps?" cur":""}" data-act="run" data-uid="${t.uid}" data-name="${aq(t.name)}"${goalTip(t)?` data-tip="${goalTip(t)}"`:""}><span class="nm">${esc(t.name)} <span class="d">· ${esc(promptOf(t).name)}</span></span>${reqSentHTML(t)}${mk}${ts==="running"?`<span class="bar live" data-tip="Running"><i style="width:${pc}%"></i></span>`:""}</div>`;
  });
  return h;
 }
@@ -140,12 +152,12 @@ function pairTable(){
 /* ---- the test page */
 function e0Test(){
  const t=X.tests[S.test];if(!t)return "";
- const multi=t.arms.length>1,pv=pk0(t.uid),fin=t._.finals.length>0;
+ const multi=t.arms.length>1,pv=pk0(t.uid),fin=t._.finals.length>0,pd=pv||pkFold(t.uid),po=pv&&!pkFold(t.uid),bo=pd;
  const nv=k=>(t.notes&&t.notes[k])||"";
  const ntip=(tip,k)=>aq(tip)+"<br>"+(nv(k)?"Your note: "+aq(nv(k)).replace(/\n/g,"<br>"):RO()?"No note":"Click to write a note");
  const nmk=k=>`<i class="nmk${nv(k)?" on":""}">${NOTEI}</i>`;
  const mts=(v,l,tip,k)=>`<div class="sw1"><div class="mt nt" data-act="note" data-nk="${k}" data-tip="${ntip(tip,k)}"><b>${v}${nmk(k)}</b><span>${l}</span></div></div>`;
- const mtv=(v,l,tip,w,k)=>`<div class="sw1">${pv?`<div class="mt nt vv" data-act="note" data-nk="${k}" data-tip="${ntip(tip,k)}"><b>${vx(v,w,"")}${nmk(k)}</b><span>${l}</span></div>`:`<div class="mt vv vcov"><b>${vx(v,w,"cov")}<i class="nmk">${NOTEI}</i></b><span>${l}</span></div>`}</div>`;
+ const mtv=(v,l,tip,w,k)=>pd?`<div class="sw1"><div class="mt nt vv" data-act="note" data-nk="${k}" data-tip="${ntip(tip,k)}"><b>${vx(v,w,"")}${nmk(k)}</b><span>${l}</span></div></div>`:"";
  let res="",marks="";
  if(fin){
   marks+=cutMarkHTML(t);
@@ -162,19 +174,26 @@ function e0Test(){
    if(dr.length)marks+=`<span class="qw" data-tip="${aq(dr.join("<br>"))}">dropped</span>`;
   }
  }
- let h="";
+ let h=goalHTML(t);
  if(!multi){
   const sg=settingsOf(t,0),tp=tipsOf(t,0),M=modelOf(t,0);
   h+=`<div class="thw"><div class="thd"><div class="thg">`+
    mts(sg.temp,"temperature",tp.temp,"temperature")+mts(sg.max,sg.maxLab,tp.max,"max")+mts(esc(sg.reason),sg.reasonLab,tp.reason,"reason")+
-   `</div><div class="thm"><b>${pv?vx(esc(M.name),190,""):vx(esc(M.name),190,"cov")}</b>${marks?`<div class="tmk">${marks}</div>`:""}${fin?vhd("e0pk",pv,t.uid,pv?"Cover the model data again":VSHOW):""}</div><div class="thg">${res}</div></div></div>`;
+   `</div><div class="thm">${mdBox(bo,pd?`<b>${vx(esc(M.name),190,"")}</b>`:"","mdnx")}${marks?`<div class="tmk">${marks}</div>`:""}${fin?vhd("e0pk",po,t.uid,po?"Cover the model data again":VSHOW):""}</div>${mdBox(bo,`<div class="thg">${res}</div>`,"mdgx")}</div></div>`;
  }else{
   /* always there (empty until the first answer), so the reading below keeps its place and is not rebuilt when it fills */
-  h+=`<div class="thw"><div class="thd mm"><div class="thm">${marks?`<div class="tmk">${marks}</div>`:""}${fin?vhd("e0pk",pv,t.uid,pv?"Cover the model data again":VSHOW):""}</div></div></div>`;
+  h+=`<div class="thw"><div class="thd mm"><div class="thm">${marks?`<div class="tmk">${marks}</div>`:""}${fin?vhd("e0pk",po,t.uid,po?"Cover the model data again":VSHOW):""}</div></div></div>`;
  }
  const P=promptOf(t),nt=B.tests.filter(x=>x.prompt===t.prompt).length;
  h+=`<div class="pfw"><span class="pnb${nv("prompt")?" on":""}" data-act="note" data-nk="prompt" data-tip="${nv("prompt")?"Your note on the prompt:<br>"+aq(nv("prompt")).replace(/\n/g,"<br>"):RO()?"No note on the prompt":"Write a note on the prompt"}">${NOTEI}</span>`+fold("Prompt",`${esc(P.name)} · ${words(P.text)} words · ${P.text.length} characters · used in ${nt} test${nt===1?"":"s"}`,P.text.split("\n").map(x=>`<p>${esc(x)}</p>`).join(""),!!S.sw.prompt)+"</div>";
  return h+readerHTML(t);
+}
+/* the goal of the test under the top of the page: two lines, the rest opens on a click; empty, it is a faint label while the top is hovered */
+function goalHTML(t){
+ const g=goalOf(t);
+ if(g)return `<div class="gw" data-act="note" data-nk="goal" data-tip="${RO()?"The goal of this test":"The goal of this test. Click to read it whole or to change it"}"><p class="gtx">${esc(g)}</p></div>`;
+ if(RO())return "";
+ return `<div class="gw em"><span class="gad" data-act="note" data-nk="goal">Goal</span></div>`;
 }
 function cutMarkHTML(t){
  if(!t._.cut.length)return "";
@@ -236,6 +255,8 @@ function armOrder(t){
    best / worst of all replies, the comment icon), at the right a comparison -2..+2 with the tile he picked
    (the reference tile first, then the columns). The two are independent and both optional. */
 const NAMES={"-2":"Much worse than","-1":"Worse than","0":"Same","1":"Better than","2":"Much better than"};
+/* the word on a hover: it names the compared reply against this one, so a score for this reply is turned round */
+const cmpWord=s=>s==null?"":s===0?"Same":NAMES[-s].replace(/ than$/,"");
 const PW={"-2":"Much worse than","-1":"Worse than","0":"The same as","1":"Better than","2":"Much better than"};
 const colId=c=>c.arm+"."+c.rep;
 /* the tile a column is compared with: -1 = the reference (the default), else the index of a column */
@@ -262,7 +283,7 @@ function pairHTML(t,cols,rowsC,ci,pi,ri,unit,anchor,key,ctx){
  const bn=bi<0?ctx.refn:"column "+(bi+1);
  const v=scoreOf(t,rq.uid,bq,unit,anchor);
  const tile=(cls,to,tg,s,tip,click)=>{
-  const w=s==null?"":s>0?"Worse":s<0?"Better":"Same";
+  const w=cmpWord(s);
   return `<span class="pdt${cls}${tg?" tg":""}${s!=null?" mk":""}" data-s="pdt${cls}${tg?" tg":""}${s!=null?" mk":""}"${click?` data-act="pdot" data-ci="${ci}"`:""} data-to="${to}" data-k="${key}" data-g="${gg}" data-w="${w}" data-tip="${aq(tip)}"><i>${s==null?(to==="ref"?"R":""):scoreTxt(s)}</i></span>`;
  };
  let dts="";
@@ -327,14 +348,14 @@ const LCN=()=>S.src?"source":S.cmp==="ref"?"reference":"compared";
 const chev=(d)=>`<span class="crx ${d}" data-act="refx" data-tip="${d==="cl"?"Show the "+LCN()+" column":"Hide the "+LCN()+" column"}">${CHV}</span>`;
 const LNK='<svg viewBox="0 0 12 12"><path d="M5.2 6.8a2 2 0 0 0 2.8 0l1.7-1.7a2 2 0 0 0-2.8-2.8l-.6.6M6.8 5.2a2 2 0 0 0-2.8 0L2.3 6.9a2 2 0 0 0 2.8 2.8l.6-.6"/></svg>';
 function colHead(t,col,ci){
- const a=col.arm,pv=pk0(t.uid);
+ const a=col.arm,pv=pk0(t.uid),pd=pv||pkFold(t.uid),po=pv&&!pkFold(t.uid),bo=pd;
  if(t.arms.length===1)return `<div class="cgh dc" data-ci="${ci}"><span class="cn" data-tip="${t.repeats>1?"Repeat "+col.rep+" of "+t.repeats:"The one request of each passage"}">${col.rep}</span>${stHTML(t,col)}<span class="cvl"></span></div>`;
  const sg=settingsOf(t,a),tp=tipsOf(t,a),f=figs(t,a),fin=t._.af[a].length>0;
  const dots=t.repeats>1?`<span class="seg rdots" data-a="${a}" data-tip="Repeat shown in this column. Click a number, or turn the wheel here, to switch.">${Array.from({length:t.repeats},(_,k)=>`<span class="rpn${k+1===col.rep?" on":""}" data-act="rp" data-a="${a}" data-v="${k+1}">${k+1}</span>`).join("")}</span>`:"";
- const mv=(v,l,tip,w)=>`<span class="cmv"${pv?` data-tip="${aq(tip)}"`:""}><b>${pv?vx(v,w,""):vx(v,w,"cov")}</b><i>${l}</i></span>`;
- return `<div class="cgh dc" data-ci="${ci}"><div class="cl1"><span class="cmn" data-tip="${aq(pv?`Model ${a+1} of this test (m${a+1} in the request names)<br>temperature ${sg.temp} · ${sg.maxLab} ${sg.max} · ${sg.reasonLab} ${sg.reason}`:"Which model and settings this column has stays hidden until Show model data. The columns are in a random order.")}"><i class="an">${pv?"m"+(a+1):"?"}</i>${vx(esc(modelOf(t,a).name),90,pv?"":"cov")}</span>${stHTML(t,col)}</div>`+
-  /* the figures keep their place before the first answer (hidden), so the reading does not jump when they come */
-  (fin?`<div class="cl3">${mv(f.tin+" / "+f.tout,"tokens in / out",tp.tok,48)}${mv(f.day,"sentences / day",tp.day,34)}${mv(f.time,"time",tp.time,30)}</div>`:`<div class="cl3 e"><span class="cmv"><b>–</b><i>tokens in / out</i></span></div>`)+
+ const mv=(v,l,tip,w)=>`<span class="cmv" data-tip="${aq(tip)}"><b>${vx(v,w,"")}</b><i>${l}</i></span>`;
+ return `<div class="cgh dc" data-ci="${ci}"><div class="cl1"><span class="cmn mdtx${po?" on":""}"${pd?` data-tip="${aq(`Model ${a+1} of this test (m${a+1} in the request names)<br>temperature ${sg.temp} · ${sg.maxLab} ${sg.max} · ${sg.reasonLab} ${sg.reason}`)}"`:""}>${pd?`<i class="an">m${a+1}</i>${vx(esc(modelOf(t,a).name),90,"")}`:""}</span>${stHTML(t,col)}</div>`+
+  /* shown data keeps its place before the first answer; hidden data is not drawn at all, its box is closed */
+  mdBox(bo,!pd?"":fin?`<div class="cl3">${mv(f.tin+" / "+f.tout,"tokens in / out",tp.tok,48)}${mv(f.day,"sentences / day",tp.day,34)}${mv(f.time,"time",tp.time,30)}</div>`:`<div class="cl3 e"><span class="cmv"><b>–</b><i>tokens in / out</i></span></div>`,"mdhx")+
   (dots?`<div class="cl2"><span class="rsl${S.rsync?" on":""}" data-act="rsync" data-tip="${S.rsync?"Repeats of all columns switch together. Click to switch them one column at a time.":"Switch repeats of all columns together"}">${LNK}</span>${dots}</div>`:"")+`<span class="cvl"></span></div>`;
 }
 /* the whole reading of the page: one grid, one row per paragraph, the reference first */
