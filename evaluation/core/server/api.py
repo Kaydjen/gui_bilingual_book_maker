@@ -9,10 +9,12 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 
 from ..experiments.e0 import builder as builders
 from ..experiments.e0 import tests as e0tests
 from ..store import alignments, jsonl, ratings, records
+from ..store import test_export
 from ..store.export import LeakError, export
 from ..store.paths import Paths
 from ..store import passages as passage_tools
@@ -25,6 +27,13 @@ from .life import Life
 from .runner import Runner
 
 MAINTENANCE_S = 600
+
+
+class Download:
+    """A file answer of a GET route: raw bytes, their content type and extra headers."""
+
+    def __init__(self, data, ctype, headers):
+        self.data, self.ctype, self.headers = data, ctype, headers
 
 
 class ApiError(Exception):
@@ -177,8 +186,27 @@ class Service:
             raise ApiError("unknown request", 404)
         return {"request": request_uid, "request_body": req.get("request"), "response_raw": req.get("response_raw")}
 
+    def export(self, test_uid, kind):
+        """The download of one test (see store/test_export.py)."""
+        if kind not in test_export.KINDS:
+            raise ApiError("kind must be one of %s" % ", ".join(test_export.KINDS))
+        try:
+            with self.lock:
+                data, ctype, suffix = test_export.build(self.paths, test_uid, kind)
+                name = (records.read_state(self.paths.tests_file)[0].get(test_uid) or {}).get("name")
+        except test_export.UnknownTest as exc:
+            raise ApiError(str(exc), 404)
+        plain, utf = test_export.file_name("test %s" % name if name else "", test_uid, suffix)
+        return Download(data, ctype, {"Content-Disposition": "attachment; filename=\"%s\"; filename*=UTF-8''%s"
+                                      % (plain, urllib.parse.quote(utf, safe=""))})
+
     # ------------------------------------------------------------ routing
     def handle_get(self, path, query):
+        if path == "/api/export":
+            try:
+                return 200, self.export(query.get("test", ""), query.get("kind", ""))
+            except ApiError as exc:
+                return exc.code, {"error": str(exc)}
         if path == "/api/bundle":
             return 200, self.bundle()
         if path == "/api/raw":

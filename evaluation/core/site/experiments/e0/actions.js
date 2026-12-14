@@ -250,6 +250,10 @@ function act(a,d,el,ev){
   case "pcom":{const o=!S.pc[d.k];cmClose(true);if(o)S.pc={[d.k]:true};render();const x=document.querySelector(".dcm textarea");if(x)x.focus();return true}
   case "note":thide();ncOpen(S.test,d.nk,el);return true;
   case "rerun":post("/api/test/rerun_cut",d.n?{uid:d.uid,max_tokens:+d.n}:{uid:d.uid}).then(j=>{if(j)toast("Queued again")});return true;
+  case "exmenu":{const r=el.getBoundingClientRect();ctxMenu(r.left,r.bottom+4,EXPORT_ITEMS(d.uid));return true}
+  case "exai":ctxClose();forAiCopy(d.id);return true;
+  case "exaimd":ctxClose();forAiSave(d.id);return true;
+  case "exdata":case "exall":ctxClose();exportTest(d.id,a==="exdata"?"data":"all");return true;
   case "tdel":ctxClose();S.dl={test:d.id,reason:""};render();return true;
   case "ddel":{
    const dl=S.dl;if(!dl)return true;
@@ -321,6 +325,84 @@ document.addEventListener("click",e=>{
  if(a!=="sa"&&a!=="cmp"&&a!=="mdd"&&a!=="mmodel"&&a!=="mmadd")thide();
  if(act(a,el.dataset,el,e))e.stopPropagation();
 });
+/* the two downloads of a test: the menu items and the download itself (a link click, the page stays) */
+const EXPORT_ITEMS=u=>[["exai",u,"Copy for AI"],["exaimd",u,"Save for AI (.md)"],"-",["exdata",u,"Ratings and comments"],["exall",u,"Everything"]];
+/* "For AI" (owner 2026-12-14, Q148-Q150): a short Markdown text to paste into a chat with another model, to ask how to
+   change the prompt. The prompt, goal and models once, a tally per model, then only the cases: every rating with a
+   comment and every dislike / worst, with its source, reference and reply; identical cases of repeats are merged */
+const GWORD={1:"like",0:"so-so","-1":"dislike"};
+function forAiOf(t){
+ const arms=t.arms||[],names=arms.map((_,a)=>modelOf(t,a).name);
+ const label=a=>names.filter(n=>n===names[a]).length>1?names[a]+" #"+(a+1):names[a];
+ const L=[],goal=goalOf(t),pr=promptOf(t);
+ L.push("# Translation prompt test: "+t.name);
+ if(goal)L.push("","Goal: "+goal);
+ L.push("","## Prompt","","```",pr.text.replace(/```/g,"'''"),"```","","## Models");
+ arms.forEach((_,a)=>{
+  const M=modelOf(t,a),s=armOf(t,a).settings||{},kv=Object.keys(s).filter(k=>s[k]!=null&&s[k]!=="").map(k=>k+" "+s[k]);
+  L.push("- "+label(a)+(M.model&&M.model!==M.name?" ("+M.model+")":"")+(kv.length?": "+kv.join(", "):": default settings"));
+ });
+ L.push("","## Tally","","Marks by the human reader, per sentence or paragraph. Vs reference: -2..+2, + means the reply was better than the human reference translation.");
+ arms.forEach((_,a)=>{
+  const g=gradeCounts(t,a),r=scoreRef(t,a);
+  L.push("- "+label(a)+": like "+g.like+", so-so "+g.so_so+", dislike "+g.dislike+", best "+g.best+", worst "+g.worst+
+   (r.n?", vs reference "+(r.mean>0?"+":"")+(Math.round(r.mean*100)/100)+" (n "+r.n+")":""));
+ });
+ const cases=new Map();
+ t._.items.filter(i=>i.req).forEach(item=>{
+  const p=passOf(item.pu);
+  readRows(t,item,null).forEach(row=>{
+   const pa=row.pa,units=row.units.map((u,k)=>({u,src:row.whole?pa.srcText:pa.units[k].src,ref:row.whole?pa.refText:pa.units[k].ref,out:u.out.join(" ")}));
+   if(row.paraUnit)units.push({u:row.paraUnit,src:pa.units.map(x=>x.src).join(" "),ref:pa.units.map(x=>x.ref).join(" "),out:row.units.map(u=>u.out.join(" ")).filter(Boolean).join(" ")});
+   units.forEach(({u,src,ref,out})=>{
+    const g=gradeOf(t,item.req,u.unit,u.id);
+    if(!g.comment&&g.grade!==-1&&g.rank!=="worst")return;
+    const vr=scoreOf(t,item.req.uid,"reference",u.unit,u.id);
+    const marks=[g.grade!=null?GWORD[g.grade]:null,g.rank,vr!=null?"vs reference "+(vr>0?"+":"")+vr:null].filter(Boolean).join(", ");
+    const where=passTitle(p)+", "+(u.unit==="p"?"paragraph "+pa.pn:"paragraph "+pa.pn+", sentence "+u.id);
+    const key=[item.arm,where,out,marks,g.comment].join("\u0001");
+    const c=cases.get(key);
+    if(c){c.reps.push(item.rep);return}
+    cases.set(key,{arm:item.arm||0,where,src,ref,out,marks,comment:g.comment,reps:[item.rep]});
+   });
+  });
+ });
+ L.push("","## Cases","");
+ if(!cases.size)L.push("No rating with a comment, no dislike and no worst yet.");
+ let n=0;
+ cases.forEach(c=>{
+  n++;
+  const reps=t.repeats>1?" — repeat"+(c.reps.length>1?"s ":" ")+c.reps.join(", "):"";
+  L.push("### "+n+". "+c.where+(arms.length>1?" — "+label(c.arm):"")+reps);
+  if(c.marks)L.push("Marks: "+c.marks);
+  L.push("Source: "+c.src,"Reference: "+c.ref,"Reply: "+(c.out||"(nothing)"));
+  if(c.comment)L.push("Comment: "+c.comment);
+  L.push("");
+ });
+ return L.join("\n").replace(/\n{3,}/g,"\n\n").trim()+"\n";
+}
+/* a rough token count: about 4 characters per token in Latin text, 2.5 in other scripts */
+const tokEst=s=>{const lat=(s.match(/[\x00-\x7f]/g)||[]).length;return Math.round(lat/4+(s.length-lat)/2.5)};
+const kFmt=n=>n>=1000?(Math.round(n/100)/10)+"k":String(n);
+function forAiCopy(uid){
+ const t=X.tests[uid];if(!t)return;
+ const s=forAiOf(t),done=()=>toast("Copied for AI · ~"+kFmt(tokEst(s))+" tokens");
+ const old=()=>{const ta=document.createElement("textarea");ta.value=s;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();
+  let ok=false;try{ok=document.execCommand("copy")}catch(x){}ta.remove();ok?done():toast("Could not copy")};
+ if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(s).then(done,old);else old();
+}
+function forAiSave(uid){
+ const t=X.tests[uid];if(!t)return;
+ const blob=new Blob([forAiOf(t)],{type:"text/markdown"});
+ const a=document.createElement("a"),url=URL.createObjectURL(blob);
+ a.href=url;a.download="test-"+(String(t.name).replace(/[^A-Za-z0-9._-]+/g,"-").replace(/^[-.]+|[-.]+$/g,"")||uid)+"-for-ai.md";
+ a.style.display="none";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function exportTest(uid,kind){
+ const a=document.createElement("a");
+ a.href="/api/export?test="+encodeURIComponent(uid)+"&kind="+kind;a.download="";a.style.display="none";
+ document.body.appendChild(a);a.click();a.remove();
+}
 /* a click outside a menu closes it */
 document.addEventListener("click",e=>{
  if(!B||!e.target.closest)return;
@@ -331,7 +413,7 @@ document.addEventListener("click",e=>{
 document.addEventListener("contextmenu",e=>{
  if(!B||RO()||!e.target.closest)return;
  const row=e.target.closest("#L .xr[data-uid]"),pr=e.target.closest("#mdl .mrow[data-pid]");
- if(row){e.preventDefault();ctxMenu(e.clientX,e.clientY,[["tdel",row.dataset.uid,"Delete test"]]);return}
+ if(row){e.preventDefault();ctxMenu(e.clientX,e.clientY,[...EXPORT_ITEMS(row.dataset.uid),"-",["tdel",row.dataset.uid,"Delete test"]]);return}
  if(pr){
   e.preventDefault();const u=pr.dataset.pid;
   ctxMenu(e.clientX,e.clientY,[["pcview",u,"View"],["pcfrom",u,"New version from it"],["pcret",u,"Retire"]]);

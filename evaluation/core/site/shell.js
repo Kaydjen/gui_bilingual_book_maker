@@ -18,6 +18,7 @@ const SVG={panel:'<svg viewBox="0 0 16 16" class="ln"><rect x="2" y="3" width="1
  tri:'<svg viewBox="0 0 16 16" class="ln"><path d="M8 2L14.5 13.5h-13z"/><path d="M8 6.5v3M8 11.6v.1"/></svg>'};
 const NOTEI='<svg viewBox="0 0 12 12" class="i12"><path d="M2.5 1.5h5l2 2v7h-7z"/><path d="M4.3 5.5h3.4M4.3 7.6h2.4"/></svg>';
 const BUB='<svg viewBox="0 0 12 12" class="i12"><path d="M2 2.5h8v5.2H6.2L3.6 9.8V7.7H2z"/></svg>';
+const DLIC='<svg viewBox="0 0 16 16"><path d="M8 2.5v7.5M5 7.2l3 3 3-3M3 12.8h10"/></svg>';
 const XIC='<svg viewBox="0 0 12 12" class="i12"><path d="M3 3l6 6M9 3l-6 6"/></svg>';
 const CHV='<svg viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3"/></svg>';
 const PLUS='<span class="plus" data-act="newtest" data-tip="New test"><svg viewBox="0 0 12 12"><path d="M6 2.5v7M2.5 6h7"/></svg></span>';

@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from ..store import jsonl
-from .api import Service
+from .api import Download, Service
 
 SITE = Path(__file__).resolve().parent.parent / "site"
 HOST = "127.0.0.1"
@@ -26,12 +26,14 @@ def _handler(service):
         def log_message(self, *args):
             pass
 
-        def _send(self, code, payload=None, raw=None, ctype="application/json; charset=utf-8"):
+        def _send(self, code, payload=None, raw=None, ctype="application/json; charset=utf-8", headers=None):
             data = raw if raw is not None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
+            for name, value in (headers or {}).items():
+                self.send_header(name, value)
             self.end_headers()
             self.wfile.write(data)
 
@@ -40,6 +42,8 @@ def _handler(service):
             if url.path.startswith("/api/"):
                 query = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
                 code, payload = service.handle_get(url.path, query)
+                if isinstance(payload, Download):
+                    return self._send(code, raw=payload.data, ctype=payload.ctype, headers=payload.headers)
                 return self._send(code, payload)
             rel = "index.html" if url.path in ("", "/") else urllib.parse.unquote(url.path).lstrip("/")
             target = (SITE / rel).resolve()

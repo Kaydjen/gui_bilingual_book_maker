@@ -179,14 +179,18 @@ function e0Test(){
   const sg=settingsOf(t,0),tp=tipsOf(t,0),M=modelOf(t,0);
   h+=`<div class="thw"><div class="thd"><div class="thg">`+
    mts(sg.temp,"temperature",tp.temp,"temperature")+mts(sg.max,sg.maxLab,tp.max,"max")+mts(esc(sg.reason),sg.reasonLab,tp.reason,"reason")+
-   `</div><div class="thm">${mdBox(bo,pd?`<b>${vx(esc(M.name),190,"")}</b>`:"","mdnx")}${marks?`<div class="tmk">${marks}</div>`:""}${fin?vhd("e0pk",po,t.uid,po?"Cover the model data again":VSHOW):""}</div>${mdBox(bo,`<div class="thg">${res}</div>`,"mdgx")}</div></div>`;
+   `</div><div class="thm">${mdBox(bo,pd?`<b>${vx(esc(M.name),190,"")}</b>`:"","mdnx")}${marks?`<div class="tmk">${marks}</div>`:""}${fin?vhd("e0pk",po,t.uid,po?"Cover the model data again":VSHOW):""}</div>${mdBox(bo,`<div class="thg">${res}</div>`,"mdgx")}</div>${exportBtn(t)}</div>`;
  }else{
   /* always there (empty until the first answer), so the reading below keeps its place and is not rebuilt when it fills */
-  h+=`<div class="thw"><div class="thd mm"><div class="thm">${marks?`<div class="tmk">${marks}</div>`:""}${fin?vhd("e0pk",po,t.uid,po?"Cover the model data again":VSHOW):""}</div></div></div>`;
+  h+=`<div class="thw"><div class="thd mm"><div class="thm">${marks?`<div class="tmk">${marks}</div>`:""}${fin?vhd("e0pk",po,t.uid,po?"Cover the model data again":VSHOW):""}</div></div>${exportBtn(t)}</div>`;
  }
  const P=promptOf(t),nt=B.tests.filter(x=>x.prompt===t.prompt).length;
  h+=`<div class="pfw"><span class="pnb${nv("prompt")?" on":""}" data-act="note" data-nk="prompt" data-tip="${nv("prompt")?"Your note on the prompt:<br>"+aq(nv("prompt")).replace(/\n/g,"<br>"):RO()?"No note on the prompt":"Write a note on the prompt"}">${NOTEI}</span>`+fold("Prompt",`${esc(P.name)} · ${words(P.text)} words · ${P.text.length} characters · used in ${nt} test${nt===1?"":"s"}`,P.text.split("\n").map(x=>`<p>${esc(x)}</p>`).join(""),!!S.sw.prompt)+"</div>";
  return h+readerHTML(t);
+}
+/* download icon at the right end of the test header: a menu with the two exports (not on the public page) */
+function exportBtn(t){
+ return RO()?"":`<span class="tex" data-act="exmenu" data-uid="${t.uid}" data-tip="Export this test">${DLIC}</span>`;
 }
 /* the goal of the test under the top of the page: two lines, the rest opens on a click; empty, it is a faint label while the top is hovered */
 function goalHTML(t){

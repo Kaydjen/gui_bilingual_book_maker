@@ -387,3 +387,42 @@ Plain text, generated; explains the files above for a reader of the public repos
 `bundle.json` is the read-only bundle of `data/` (the same shape the page gets from the server, without
 `queue` and `status`, `"readonly": true`; keys are listed in `core/server/bundle.py`), written with
 sorted keys, so an unchanged `data/` gives identical bytes. A failed build leaves the previous `dist/` as it was.
+
+## Test export
+
+`GET /api/export?test=<test uid>&kind=data|all` downloads one test (the icon in the test header and the right-click
+menu of a test row). It reads the store and writes nothing; a deleted test can be exported. The answer is a file
+(`Content-Disposition: attachment`): `test-<test name>-ratings.json` or `test-<test name>-everything.zip`, the name made ASCII-safe
+(the test uid when nothing is left). An unknown test is 404, another `kind` is 400. Code: `core/store/test_export.py`.
+The export is private to the owner: it is not part of `data/` and the leak check of the public export does not apply.
+
+### Ratings and comments (`kind=data`, one `.json`)
+
+UTF-8 JSON with indent 2. Built from a list of allowed fields, never from a whole stored line: it holds no source, reference,
+reply, request body, raw response or split text.
+
+| key | meaning |
+|---|---|
+| `export` | `kind`, `format` (1), `exported_at`, `test` (uid) |
+| `test` | `uid`, `name`, `state`, `repeats`, `created_at`, `deleted` (`deleted_reason` when deleted), `notes` (your notes as written, the goal included), `rerun_cut`, `arms` (`arm`, `settings`, `model` = `uid`, `name`, `host`, `model`, `defaults`, `limits`), `prompt` (`uid`, `name`, `text`) |
+| `passages` | per passage: `uid`, `name`, `title`, `from`, `text`, `text_name`, `text_version`, `sentence_ids`, `sentence_count`, `paragraphs` |
+| `requests` | numbers only per request: `uid`, `name`, `passage`, `repeat`, `arm`, `host`, `model`, `settings_sent`, `builder`, `status`, `finish`, `tokens_in`, `tokens_out`, `tokens_reasoning`, `neurons`, `ms`, `retries`, `model_version`, `replaces`, `created_at`, `deleted`, `replaced` |
+| `grades` | the resolved grades of the test: `request`, `unit`, `anchor`, `grade`, `rank`, `comment` |
+| `pairs` | live comparisons: `uid`, `a`, `b`, `unit`, `anchor`, `score`, `blind` |
+| `marks` | live old marks: `uid`, `request`, `unit`, `anchor`, `value`, `vs`, `comment` |
+| `hand_matches` | per text version in use: `text`, `version`, `groups` (`uid`, `p`, `src`, `ref`) |
+
+### Everything (`kind=all`, one `.zip`)
+
+Entries in a fixed order: `test.json`, then `raw/` sorted by path.
+
+- `test.json` has the keys above (`export.kind` is `all`) and these changes: every entry of `requests` is the whole folded
+  request (the request body, `reply`, `reply_split`, `response_raw`, the error), replaced ones included (`replaced` true);
+  `texts` lists each text version in use (`uid`, `name`, `src_lang`, `tgt_lang`, `version`, `split`, and `source` / `reference` as
+  `{"id", "text"}` sentences); each entry of `passages` gets `source` (the sentences of the passage) and `reference` (the reference
+  sentences of the paragraphs it touches).
+- `raw/` holds byte copies of the stored files at the same paths as in `private/` (for example
+  `raw/texts/<uid>/v1/source.txt`): the test folder files that exist (`requests`, `grades`, `pairs`, `marks`), `experiments/e0/tests.jsonl`
+  with only the lines of this test, `experiments/e0/journal.jsonl` with only its lines, `passages.jsonl`, `prompts.jsonl` and
+  `models.jsonl` with only the lines of the passages, prompt and models it uses, and for each text in use `text.jsonl`,
+  `alignments.jsonl` and the `v<N>/` folders of the versions used.
