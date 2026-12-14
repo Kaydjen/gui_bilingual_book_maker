@@ -93,7 +93,7 @@ class PairTest(unittest.TestCase):
         out = pair_text(src, ref)
         self.assertEqual([e["p"] for e in out], [1, 2, 3])
         self.assertEqual([p["id"] for p in out[0]["pairs"]], ["p1.s1", "p1.s2"])
-        self.assertEqual(out[0]["pairs"][1], {"id": "p1.s2", "source": "A2.", "reference": "a2."})
+        self.assertEqual(out[0]["pairs"][1], {"id": "p1.s2", "ids": ["p1.s2"], "source": "A2.", "reference": "a2."})
         self.assertEqual(out[1]["pairs"], WHOLE)
         self.assertEqual(out[2]["pairs"], WHOLE)  # missing on the reference side
 

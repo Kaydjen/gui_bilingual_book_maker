@@ -42,6 +42,8 @@ The latest line per `uid` is the current state.
 - `models.jsonl`, `prompts.jsonl`, `passages.jsonl`: models with their limits, prompt texts, chosen passages.
 - `texts/<uid>/text.jsonl`: one record per text. A text with a private half is listed as
   "private text" and has no files for that half.
+- `texts/<uid>/alignments.jsonl`: sentence groups matched by hand (numbers only); present only for a text whose
+  both halves are public.
 - `texts/<uid>/v<N>/source.txt`, `reference.txt`: paragraphs separated by one empty line;
   `split.json`: the sentence split of the exported halves.
 - `experiments/<id>/experiment.jsonl`, `tests.jsonl`, `journal.jsonl`.
@@ -160,6 +162,10 @@ def _export_text(ctx, uid, outputs, secrets):
         out.append(line)
     if out:
         outputs["texts/%s/text.jsonl" % uid] = _dump(out)
+    if not (src_priv or ref_priv):
+        groups = load_lines(text_dir / "alignments.jsonl").records
+        if groups:
+            outputs["texts/%s/alignments.jsonl" % uid] = _dump(groups)
     for number, vdir in _versions(text_dir):
         rel = "texts/%s/v%d/" % (uid, number)
         split = None

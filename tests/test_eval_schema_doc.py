@@ -27,6 +27,7 @@ KINDS = [
     ("prompts", r"prompts\.jsonl", "private/prompts.jsonl"),
     ("passages", r"passages\.jsonl", "private/passages.jsonl"),
     ("text", r"texts/[^/]+/text\.jsonl", "private/texts/<uid>/text.jsonl"),
+    ("alignments", r"texts/[^/]+/alignments\.jsonl", "private/texts/<uid>/alignments.jsonl"),
     ("split", r"texts/[^/]+/v\d+/split\.json", "private/texts/<uid>/v<N>/split.json"),
     ("experiment", r"experiments/[^/]+/experiment\.jsonl", "private/experiments/e0/experiment.jsonl"),
     ("tests", r"experiments/[^/]+/tests\.jsonl", "private/experiments/e0/tests.jsonl"),
@@ -41,6 +42,7 @@ KINDS = [
     ("journal", r"experiments/[^/]+/journal\.jsonl", "private/experiments/e0/journal.jsonl"),
     ("queue", r"state/queue\.jsonl", "private/state/queue.jsonl"),
     ("lock", r"state/lock\.json", "private/state/lock.json"),
+    ("model_checks", r"model_checks\.jsonl", "private/model_checks.jsonl"),
     ("config", r"config\.json", "private/config.json"),
 ]
 COMMON_HEADING = "Common fields of every JSONL line"
@@ -161,6 +163,12 @@ class SchemaDocTest(unittest.TestCase):
         t1 = e0tests.create(P, self.hosts, model, {}, p1, [pass_pub, pass_priv], repeats=2)
         t2 = e0tests.create(P, self.hosts, model, {"max_tokens": 20}, p1, [pass_pub])
         R.set_test_note(P, t1, "overall", "a note")
+        R.set_test_note(P, t1, "goal", "see whether the new prompt keeps the names")
+        group = R.add_alignment(P, public, 1, 1, [1, 2], [1, 2])
+        R.delete_line(P.alignments_file(public), R.add_alignment(P, public, 1, 1, [1, 1], [1, 1]), "undone")
+        R.add_alignment(P, private, 1, 1, [1, 1], [1, 1])
+        R.add_model_check(P, "google", {"gemini-2.5-flash": "ok", "gemini-old": "gone"}, True)
+        R.add_model_check(P, "google", {}, False, "control model gemini-2.5-flash answered 'unknown' after the check")
         R.set_test_state(P, t1, "running")
         for item in e0tests.pending(P, t1):
             e0tests.run_request(P, self.hosts, {}, t1, item)

@@ -47,6 +47,11 @@ class Paths:
         return self.private / "passages.jsonl"
 
     @property
+    def model_checks(self):
+        """Runs of the model availability check (private; never exported)."""
+        return self.private / "model_checks.jsonl"
+
+    @property
     def texts_dir(self):
         return self.private / "texts"
 
@@ -55,6 +60,10 @@ class Paths:
 
     def text_file(self, text_uid):
         return self.text_dir(text_uid) / "text.jsonl"
+
+    def alignments_file(self, text_uid):
+        """Manual sentence matching of one text (all its versions)."""
+        return self.text_dir(text_uid) / "alignments.jsonl"
 
     def version_dir(self, text_uid, version):
         return self.text_dir(text_uid) / ("v%d" % version)

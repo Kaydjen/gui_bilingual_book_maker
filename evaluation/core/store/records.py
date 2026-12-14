@@ -310,6 +310,52 @@ def texts_state(paths):
     return out
 
 
+# ---------------------------------------------------------------- manual sentence matching
+
+def add_alignment(paths, text_uid, version, p, src, ref):
+    """One matched group of a paragraph: sentences src[0]..src[1] of the source are the translation of
+    ref[0]..ref[1] of the reference (1-based, inclusive). Undo = `delete_line` on the returned uid."""
+    return add_line(paths.alignments_file(text_uid), {"text": text_uid, "version": version, "p": p,
+                                                      "src": list(src), "ref": list(ref)})["uid"]
+
+
+def live_alignments(paths, text_uid):
+    """Live groups of a text: [{"uid","version","p","src","ref"}] in file order (deleted ones are left out)."""
+    out = []
+    for st in read_state(paths.alignments_file(text_uid))[0].values():
+        if st.get("deleted") or st.get("op") == "delete" or "p" not in st:
+            continue
+        out.append({"uid": st["uid"], "version": st.get("version"), "p": st.get("p"),
+                    "src": list(st.get("src") or []), "ref": list(st.get("ref") or [])})
+    return out
+
+
+def groups_by_paragraph(groups, version):
+    """{paragraph number: [{"uid","src","ref"}, ...]} of the groups of one text version, ordered by source."""
+    out = {}
+    for g in groups:
+        if g["version"] == version:
+            out.setdefault(g["p"], []).append({"uid": g["uid"], "src": g["src"], "ref": g["ref"]})
+    for items in out.values():
+        items.sort(key=lambda x: x["src"][0])
+    return out
+
+
+# ---------------------------------------------------------------- model availability checks
+
+def add_model_check(paths, host, results, ok, error=""):
+    """One finished run of the availability check of a host's models. `results` = {model: state}."""
+    return add_line(paths.model_checks, {"host": host, "results": dict(results), "ok": bool(ok),
+                                         "error": error or ""})["uid"]
+
+
+def model_check_runs(paths, host):
+    """The runs of one host, oldest first: [{"at","results","ok","error"}]."""
+    return [{"at": st.get("created_at"), "results": st.get("results") or {}, "ok": bool(st.get("ok")),
+             "error": st.get("error") or ""}
+            for st in read_state(paths.model_checks)[0].values() if st.get("host") == host]
+
+
 # ---------------------------------------------------------------- passages
 
 def add_passage(paths, name, title, text_uid, text_v, sentences, from_uid=None):
@@ -376,6 +422,21 @@ def set_result(paths, test_uid, request_uid, status, **fields):
 
 def requests_state(paths, test_uid):
     return read_state(paths.requests_file(test_uid))[0]
+
+
+def request_counts(requests):
+    """{"sent","answered","failed"} of the folded requests of a test: one count per request uid (a retry inside
+    a request does not make another one). answered = ok, cut or empty; failed = error or lost."""
+    sent = answered = failed = 0
+    for st in requests.values():
+        if st.get("deleted") or not st.get("status"):
+            continue
+        sent += 1
+        if st["status"] in ("ok", "cut", "empty"):
+            answered += 1
+        elif st["status"] in ("error", "lost"):
+            failed += 1
+    return {"sent": sent, "answered": answered, "failed": failed}
 
 
 def add_mark(paths, test_uid, request, unit, anchor, value, vs="reference", comment=""):

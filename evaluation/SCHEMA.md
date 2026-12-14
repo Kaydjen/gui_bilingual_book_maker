@@ -134,6 +134,36 @@ Plain JSON, written once with the version. Not a record file.
 | `source` | list of paragraphs, each a list of sentences of the source |
 | `reference` | the same for the reference |
 
+### `private/texts/<uid>/alignments.jsonl`
+
+Sentences matched by hand inside one paragraph, for a pair of sentences the splitter did not pair one to one.
+One line = one group: the source sentences `src[0]`..`src[1]` are the translation of the reference sentences
+`ref[0]`..`ref[1]` (1-based, both ends included). Append-only; an undo is a `delete` line, which the server
+refuses while a source sentence of the group has a live grade, rank or comparison in any test. A paragraph whose
+live groups together cover every source and every reference sentence is read as paired by those groups; any
+other paragraph stays as the splitter pairs it. Nothing is rewritten: the groups are applied when the data is read.
+
+| field | meaning |
+|---|---|
+| `text` | uid of the text |
+| `version` | the text version the sentence numbers belong to |
+| `p` | paragraph number (from 1) |
+| `src` | `[first, last]` source sentence numbers of the group |
+| `ref` | `[first, last]` reference sentence numbers of the group |
+
+### `private/model_checks.jsonl`
+
+One line per finished run of the availability check of a host's models (Google). Never exported. The check
+asks every listed model one tiny question; a control model is asked first and last, and a run in which the
+control did not answer is stored as failed (`ok` false, `results` empty) and not used.
+
+| field | meaning |
+|---|---|
+| `host` | host id, for example `google` |
+| `results` | object: model name mapped to `ok`, `no` (a zero quota for this model), `gone` (not found) or `unknown` |
+| `ok` | true when the run can be trusted |
+| `error` | why the run failed (empty when `ok` is true) |
+
 ### `private/passages.jsonl`
 
 A passage is a chosen set of source sentences of one text version.
@@ -184,7 +214,7 @@ per repeat, in that order.
 | `passages` | list of passage uids |
 | `repeats` | how many times each passage is sent (integer, at least 1) |
 | `state` | `new`, `queued`, `running`, `paused`, `done` or `failed` |
-| `notes` | object: your notes by field name (merged key by key) |
+| `notes` | object: your notes by field name (merged key by key). `goal` is the goal of the test (what you want to learn from it): set when the test is created (`POST /api/test` with `goal`) and editable at any time, also on a test that has run (`POST /api/test/note` with `field` `goal`) |
 | `rerun_cut` | object: uid of a cut request mapped to the output-token limit its rerun will use |
 
 ### `private/experiments/e0/tests/<test uid>/requests.jsonl`
@@ -336,7 +366,9 @@ same fields, with these differences.
   `host`, `model`, `settings_sent`, `builder`, `status`, `finish`, `tokens_in`, `tokens_out`,
   `tokens_reasoning`, `neurons`, `ms`, `retries`, `model_version`, `replaces`). It has no `request`,
   `reply`, `reply_split`, `response_raw`, and it gets one extra field, `private`, set to `true`.
-- A test that touches a private text loses its `notes`; its marks and grades lose their `comment`.
+- `texts/<uid>/alignments.jsonl` is exported only for a text whose two halves are both public.
+  `private/model_checks.jsonl` is not exported.
+- A test that touches a private text loses its `notes` (so also its goal); its marks and grades lose their `comment`.
 - A text with a private source loses `source_author` and `source_links`; a private reference loses
   `reference_author` and `reference_links` (the author and links of a public half are kept).
 - Before writing, every sentence of 25 characters or more of every private half and of every private
