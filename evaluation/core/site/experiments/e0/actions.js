@@ -184,6 +184,33 @@ function swToggle(sw){
 }
 const SW_KEY=sw=>{const r=sw.closest(".prow");return r?r.dataset.k:sw.closest(".pfw")?"prompt":null};
 
+let PTXD=null;   /* where the button went down: a click far from it ended a drag */
+document.addEventListener("mousedown",e=>PTXD=[e.clientX,e.clientY],true);
+const ptOffset=(el,node,off)=>{const w=document.createRange();w.setStart(el,0);w.setEnd(node,off);return w.toString().length};
+/* the saved prompt's text becomes the editor of a new version; from..to is selected there (-1: the end).
+   A new version kept from before has its own text, so it gets the caret at the end */
+function ptStart(el,P,from,to){
+ const f=S.m,fresh=!f.ptext.trim(),bd=el.closest(".pbd"),st=bd?bd.scrollTop:0,col=getComputedStyle(el).color;
+ if(fresh){f.ptext=P.text;f.ph=el.offsetHeight}
+ f.edit=true;render();
+ const x=document.querySelector('textarea[data-f="ptext"]');if(!x)return;
+ x.getAnimations().forEach(a=>a.cancel());
+ ptFit(x);if(bd)bd.scrollTop=st;
+ if(fresh)x.animate([{color:col},{color:getComputedStyle(x).color}],{duration:360,easing:MEASE});
+ const at=k=>fresh&&k>=0?Math.min(k,x.value.length):x.value.length;
+ x.setSelectionRange(at(from),at(to));x.focus({preventScroll:true});if(bd)bd.scrollTop=st;
+}
+/* typing, deleting, cutting or pasting over text selected in the saved prompt: the new version opens with the
+   same selection before the key does its work, so it applies there. Copying changes nothing */
+document.addEventListener("keydown",e=>{
+ if(!B||!S.m||S.m.edit||S.m.ptext.trim()||RO())return;
+ const cmd=e.ctrlKey||e.metaKey,edits=cmd&&!e.altKey?e.code==="KeyV"||e.code==="KeyX"||e.key==="Backspace"||e.key==="Delete":e.key.length===1||["Backspace","Delete","Enter"].includes(e.key);
+ const sel=getSelection(),el=document.querySelector('#mdl .ptx[data-act="ptxed"]');
+ if(!edits||!el||!sel.rangeCount||sel.isCollapsed||e.target.closest("input,textarea"))return;
+ const r=sel.getRangeAt(0),P=B.prompts.find(p=>p.uid===S.m.prompt);
+ if(!P||!el.contains(r.startContainer)||!el.contains(r.endContainer))return;
+ ptStart(el,P,ptOffset(el,r.startContainer,r.startOffset),ptOffset(el,r.endContainer,r.endOffset));
+});
 function act(a,d,el,ev){
  if(a==="nop")return true;
  if(psAct(a,d,ev))return true;
@@ -288,20 +315,14 @@ function act(a,d,el,ev){
      place with the same layout and scroll, the caret where the click was; only the new tab and the button change */
   case "ptxed":{
    const P=B.prompts.find(p=>p.uid===f.prompt);if(!P)return true;
-   const fresh=!f.ptext.trim(),bd=el.closest(".pbd"),st=bd?bd.scrollTop:0,col=getComputedStyle(el).color;
+   /* a drag or a shift-click that selects text ends in a click too: leave the selection, to be copied */
+   if(ev&&(ev.shiftKey||PTXD&&Math.hypot(ev.clientX-PTXD[0],ev.clientY-PTXD[1])>4))return true;
    let at=-1;
-   if(fresh&&ev&&document.caretRangeFromPoint){
+   if(ev&&document.caretRangeFromPoint){
     const r=document.caretRangeFromPoint(ev.clientX,ev.clientY);
-    if(r&&el.contains(r.startContainer)){const w=document.createRange();w.setStart(el,0);w.setEnd(r.startContainer,r.startOffset);at=w.toString().length}
+    if(r&&el.contains(r.startContainer))at=ptOffset(el,r.startContainer,r.startOffset);
    }
-   if(fresh){f.ptext=P.text;f.ph=el.offsetHeight}
-   f.edit=true;render();
-   const x=document.querySelector('textarea[data-f="ptext"]');if(!x)return true;
-   x.getAnimations().forEach(a=>a.cancel());
-   ptFit(x);if(bd)bd.scrollTop=st;
-   if(fresh)x.animate([{color:col},{color:getComputedStyle(x).color}],{duration:360,easing:MEASE});
-   const k=at>=0?Math.min(at,x.value.length):x.value.length;
-   x.setSelectionRange(k,k);x.focus({preventScroll:true});if(bd)bd.scrollTop=st;
+   ptStart(el,P,at,at);
    return true}
   case "mpcancel":f.edit=false;f.ptext="";render();return true;
   case "mpres":f.edit=true;render();return true;
