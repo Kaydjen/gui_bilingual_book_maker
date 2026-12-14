@@ -730,8 +730,7 @@ class SummaryTests(unittest.TestCase):
         cap = summary.capacity(reqs, passages, model)
         self.assertEqual(cap["per_day"], 20000)
         self.assertFalse(cap["drop"])
-        self.assertEqual(summary.capacity(reqs, passages, {"host": "cloudflare", "limits": {}})["reason"],
-                         "no limit typed")
+        self.assertEqual(summary.capacity(reqs, passages, {"host": "cloudflare", "limits": {}})["per_day"], 2000)
 
     def test_google_capacity_takes_the_smaller(self):
         passages = {"a": {"sentences": ["1"] * 10}}

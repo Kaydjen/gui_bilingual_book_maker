@@ -83,10 +83,12 @@ function figs(t,a){
  return {tin:ti.avg==null?"–":fmt(ti.avg),tout:to.avg==null?"–":fmt(to.avg),time:ms.avg==null?"–":(ms.avg/1000).toFixed(1)+" s",
   day:c.per_day==null?"–":fmt(c.per_day),dayN:c.per_day};
 }
-function dropWhy(t,a){
+/* only a cut answer takes a test out of the tables; "dropped" (too few sentences a day) is a mark and hides nothing */
+function cutWhy(t,a){
  const c=capOf(t,a),ct=cutOf(t,a),pl=t._.planned.filter(r=>a==null||(r.arm||0)===a);
- return ct.length&&!pl.length&&!c.counted?"Cut at the token limit: the answer is unfinished, so it is not rated.":c.drop?"Dropped: "+c.drop_reason:"";
+ return ct.length&&!pl.length&&!c.counted?"Cut at the token limit: the answer is unfinished, so it is not rated.":"";
 }
+function dropWhy(t,a){const c=capOf(t,a);return cutWhy(t,a)||(c.drop?"Dropped: "+c.drop_reason:"")}
 
 /* ---- Got: one row per arm of every finished test */
 const meanTxt=r=>r&&r.n?(r.mean>0?"+":r.mean<0?"\u2212":"")+Math.abs(Math.round(r.mean*100)/100)+" ("+r.n+")":"\u2013";
@@ -98,10 +100,10 @@ function e0Got(){
  const cell=(v,tip,c)=>`<td class="${c||""}"><div class="mc">${tip?`<span data-tip="${aq(tip)}">${v}</span>`:v}</div></td>`;
  if(!rowsA.length)return `<p class="prose" style="text-align:center">No finished test yet</p>`;
  const rows=rowsA.map(({t,a})=>{
-  const mc=gradeCounts(t,a),sr=scoreRef(t,a),f=figs(t,a),sg=settingsOf(t,a),tp=tipsOf(t,a),why=dropWhy(t,a),dm=!!why,pv=pk0(t.uid),c=commentsOf(t,a),dash=v=>dm?"—":v;
+  const mc=gradeCounts(t,a),sr=scoreRef(t,a),f=figs(t,a),sg=settingsOf(t,a),tp=tipsOf(t,a),why=dropWhy(t,a),dm=!!cutWhy(t,a),pv=pk0(t.uid),c=commentsOf(t,a),dash=v=>dm?"—":v;
   const vc=(v,tip,cl,w)=>pv?cell(vx(v,w||26,""),tip,cl):`<td class="${cl||""}"><div class="mc">${vx(v,w||26,"cov")}</div></td>`;
   const ntot=t.passages.length*t.repeats;
-  return `<tr class="go2${dm?" dm0":""}" data-act="e0t" data-uid="${t.uid}">`+
+  return `<tr class="go2${why?" dm0":""}" data-act="e0t" data-uid="${t.uid}">`+
    `<td class="zk"><div class="mc">${why?`<span data-tip="${aq(why)}">${esc(armTag(t,a))}</span>`:esc(armTag(t,a))}${t._.ac[a].length?`<span class="cutm sm" data-tip="${aq(cutTip(t,a))}">cut</span>`:""}</div></td>`+
    `<td><div class="mc"><span data-pcard="${t.prompt}">${esc(promptOf(t).name)}</span></div></td>`+
    cell(t.passages.length+" × "+t.repeats,`${pPlural(t.passages.length,"passage")} × ${t.repeats===1?"1 repeat":t.repeats+" repeats"} = ${pPlural(ntot,"request")}`,"zr")+
@@ -111,7 +113,7 @@ function e0Got(){
    vc(f.tin+" / "+f.tout,tp.tok,"zr gs",48)+vc(dm?"—":f.day,tp.day,"zr",34)+vc(f.time,tp.time,"zr",30)+`</tr>`;
  }).join("");
  const GK=["like","so_so","dislike","best","worst"];
- const agg=(keyf,src)=>{const m={},cm=(B.compare||{})[src]||{};rowsA.forEach(({t,a})=>{if(dropWhy(t,a))return;const k=keyf(t,a),x=m[k]=m[k]||{n:0,c:0};x.n++;x.c+=commentsOf(t,a)});
+ const agg=(keyf,src)=>{const m={},cm=(B.compare||{})[src]||{};rowsA.forEach(({t,a})=>{if(cutWhy(t,a))return;const k=keyf(t,a),x=m[k]=m[k]||{n:0,c:0};x.n++;x.c+=commentsOf(t,a)});
   Object.keys(m).forEach(k=>{const g=cm[k]||{};GK.forEach(q=>m[k][q]=g[q]||0)});return m};
  const sum=(title,col,m,pc)=>`<div class="gtt">${title}</div><div class="tw e0t sm"><div class="ts"><table class="lt zt"><thead><tr><th class="zk">${col}</th>`+
   th("Tests","Tests (one per model of a test) that were rated","zr")+th("Like","Replies marked Good","zr")+th("So-so","Replies marked Not bad","zr")+th("Dislike","Replies marked Bad","zr")+th("Best","Replies marked the best of all replies at their place","zr")+th("Worst","Replies marked the worst of all replies at their place","zr")+th("Comments","Ratings with a comment","zr")+`</tr></thead><tbody>`+

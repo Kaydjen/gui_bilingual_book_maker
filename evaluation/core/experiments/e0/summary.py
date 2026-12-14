@@ -10,6 +10,7 @@ Inputs are folded record states (dicts), as the bundle carries them:
 """
 
 DROP_BELOW = 4000
+NEURONS_DAY = 10000   # Cloudflare's free daily allocation (all models of an account share it)
 FINAL = ("ok", "cut", "empty", "error")
 STATUSES = ("ok", "cut", "empty", "error", "lost", "sent")
 MARK_VALUES = ("better", "worse", "none")
@@ -105,10 +106,10 @@ def capacity(requests, passages, model, limit_kind=None):
     out["sentences_per_request"] = per_request
     if kind == "neurons_day":
         limit = _num(limits.get("neurons_day"))
-        neurons = _avg([v for v in (_num(r.get("neurons")) for r in good) if v is not None])
         if limit is None:
-            out["reason"] = NO_LIMIT
-        elif not neurons:
+            limit = NEURONS_DAY
+        neurons = _avg([v for v in (_num(r.get("neurons")) for r in good) if v is not None])
+        if not neurons:
             out["reason"] = "no neurons recorded"
         else:
             out["per_day"] = limit / neurons * per_request

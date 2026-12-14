@@ -166,7 +166,7 @@ function capTip(t,a){
  const c=capOf(t,a);
  if(c.per_day==null)return (c.cut?"A cut answer costs less than a full one, so the figure would be misleading. ":"")+(c.reason||"");
  const per=c.sentences_per_request?" Average "+Math.round(c.sentences_per_request*10)/10+" sentences per request.":"";
- return (c.kind==="neurons_day"?"The daily neuron limit divided by neurons per request, times sentences per request.":"The smaller of the daily request limit and the daily token limit, in sentences.")+per+(c.cut?" "+pPlural(c.cut,"cut request")+" not counted.":"");
+ return (c.kind==="neurons_day"?"The daily neuron limit (10,000 when none is typed) divided by neurons per request, times sentences per request.":"The smaller of the daily request limit and the daily token limit, in sentences.")+per+(c.cut?" "+pPlural(c.cut,"cut request")+" not counted.":"");
 }
 const stat=(t,k,a)=>(sumOf(t,a)&&sumOf(t,a)[k])||{avg:null,min:null,max:null,n:0};
 const gradeCounts=(t,a)=>(sumOf(t,a)&&sumOf(t,a).grades)||{like:0,so_so:0,dislike:0,best:0,worst:0};

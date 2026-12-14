@@ -9,7 +9,7 @@ const STIP={temperature:"Randomness of the answer. Higher is freer. 0 is not all
  reasoning:"How much the model thinks before it answers.",thinking_level:"How much the model thinks before it answers.",
  chat_template_kwargs:"An extra switch that some models accept besides the usual settings (chat_template_kwargs). The value is sent as it is, as JSON. Empty means nothing extra is sent.",
  thinking_budget:"Tokens the model may spend on thinking. Empty leaves it to the model. -1 lets the model decide."};
-const LIMS={neurons_day:[["neurons_day","Neurons per day","The free neurons per day of this model. Sentences per day is counted against it."]],
+const LIMS={neurons_day:[["neurons_day","Neurons per day","Sentences per day is counted against it. Empty means 10,000, the free allocation that all Cloudflare models of an account share."]],
  requests_day:[["rpd","Requests per day","The free requests per day of this model"],["tpd","Tokens per day","The free tokens per day of this model. Leave empty when there is no such limit."]]};
 
 /* ---- model choices: saved models, models the hosts list, and a free name where the host takes one */
@@ -163,7 +163,7 @@ function testFormHTML(){
  b+=`<div class="msec">${hd("Model")}${chips}`+
   (ch.custom?`<div class="mrw"><span class="ml" data-tip="The model name as the host knows it">Model name</span><div class="mcl"><input class="inp mono" data-f="cm" value="${aq(A.cm)}"></div></div>`:"")+
   `<div class="pg">${sg}`+
-  (LIMS[host.limit_kind]||[]).map(l=>grow(l[1],`<input class="inp num lim" data-f="lim" data-k="${l[0]}" value="${aq(A.lim[l[0]]==null?"":A.lim[l[0]])}">`,l[2])).join("")+`</div></div>`;
+  (LIMS[host.limit_kind]||[]).map(l=>grow(l[1],`<input class="inp num lim" data-f="lim" data-k="${l[0]}" value="${aq(A.lim[l[0]]==null?"":A.lim[l[0]])}"${l[0]==="neurons_day"?` placeholder="10000"`:""}>`,l[2])).join("")+`</div></div>`;
  /* passages */
  const pl=B.passages.filter(p=>!p.retired);
  b+=`<div class="msec">${hd("Passages")}<div class="pasl">`+(pl.length?pl.map(p=>{const on=f.pas.includes(p.uid),c=passCount(p.sentences);return `<div class="mrow${on?" on":""}" data-act="mpas" data-v="${p.uid}" data-pid="${p.uid}" data-tip="Right-click: view it, start a new version from it, or retire it"><span class="ckb">${TK}</span><span class="tx">${esc(passTitle(p))}${pidTag(p)}</span><span class="n1">${pPlural(c.paras,"paragraph")}</span><span class="n2">${pPlural(c.n,"sentence")}</span></div>`}).join(""):"")+

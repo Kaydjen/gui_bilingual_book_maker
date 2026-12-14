@@ -83,7 +83,7 @@ Plain JSON, written once by hand. Not a record file (no `v`, `uid`, `at`, `op`).
 | `host` | provider id: `cloudflare`, `google`, or the id of any file in `core/hosts/` |
 | `model` | the provider's own model id |
 | `defaults` | object: default settings of this model (keys depend on the host) |
-| `limits` | object: daily limits you typed, any of `neurons_day`, `rpd`, `tpd`, `rpm` (numbers) |
+| `limits` | object: daily limits you typed, any of `neurons_day`, `rpd`, `tpd`, `rpm` (numbers); without `neurons_day` a Cloudflare model is counted with 10000 |
 
 ### `private/prompts.jsonl`
 
