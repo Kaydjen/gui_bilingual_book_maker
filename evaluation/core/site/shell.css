@@ -1500,6 +1500,8 @@ a.lkb:hover{color:#e6e6e6}
 .gw.em .gad{display:inline-block;color:var(--faint);font-size:12px;opacity:0;transition:opacity var(--t-base) var(--ease),color var(--t-fast) var(--ease)}
 .gw.em:hover .gad,.gw.em:has(+ .thw:hover) .gad{opacity:1}
 .gw.em .gad:hover{color:var(--dim)}
+.gw.em .gad+.gad{margin-left:14px}
+.gw .gtx .glb{color:var(--faint);margin-right:8px}
 /* the count is a fixed, contained box: its layout never joins the list's, so the list slide stays smooth */
 .xr .rq{flex:none;margin-left:8px;color:var(--faint);font-size:11.5px;font-variant-numeric:tabular-nums;contain:strict;width:32px;height:14px;line-height:14px;text-align:right}
 .xr.cur .rq,.xr:hover .rq{color:var(--dim)}

@@ -192,12 +192,16 @@ function e0Test(){
 function exportBtn(t){
  return RO()?"":`<span class="tex" data-act="exmenu" data-uid="${t.uid}" data-tip="Export this test">${DLIC}</span>`;
 }
-/* the goal of the test under the top of the page: two lines, the rest opens on a click; empty, it is a faint label while the top is hovered */
+/* the goal of the test under the top of the page, then the owner's comment on the whole test: two lines each, the rest
+   opens on a click; an empty one is a faint label while the top is hovered */
+const commentOf=t=>String((t.notes&&t.notes.comment)||"").trim();
 function goalHTML(t){
- const g=goalOf(t);
- if(g)return `<div class="gw" data-act="note" data-nk="goal" data-tip="${RO()?"The goal of this test":"The goal of this test. Click to read it whole or to change it"}"><p class="gtx">${esc(g)}</p></div>`;
- if(RO())return "";
- return `<div class="gw em"><span class="gad" data-act="note" data-nk="goal">Goal</span></div>`;
+ const g=goalOf(t),c=commentOf(t),ro=RO();
+ const full=(k,txt,lab,tip)=>`<div class="gw" data-act="note" data-nk="${k}" data-tip="${ro?tip:tip+". Click to read it whole or to change it"}"><p class="gtx">${lab?`<span class="glb">${lab}</span>`:""}${esc(txt)}</p></div>`;
+ let h=g?full("goal",g,"","The goal of this test"):"";
+ const em=[!g&&!ro?`<span class="gad" data-act="note" data-nk="goal">Goal</span>`:"",!c&&!ro?`<span class="gad" data-act="note" data-nk="comment">Comment</span>`:""].filter(Boolean);
+ if(c)return h+(em.length?`<div class="gw em">${em.join("")}</div>`:"")+full("comment",c,"Comment","Your comment on the whole test");
+ return h+(em.length?`<div class="gw em">${em.join("")}</div>`:"");
 }
 function cutMarkHTML(t){
  if(!t._.cut.length)return "";

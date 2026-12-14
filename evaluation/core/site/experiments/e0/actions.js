@@ -337,6 +337,7 @@ function forAiOf(t){
  const L=[],goal=goalOf(t),pr=promptOf(t);
  L.push("# Translation prompt test: "+t.name);
  if(goal)L.push("","Goal: "+goal);
+ if(commentOf(t))L.push("","Human comment on the whole test: "+commentOf(t));
  L.push("","## Prompt","","```",pr.text.replace(/```/g,"'''"),"```","","## Models");
  arms.forEach((_,a)=>{
   const M=modelOf(t,a),s=armOf(t,a).settings||{},kv=Object.keys(s).filter(k=>s[k]!=null&&s[k]!=="").map(k=>k+" "+s[k]);

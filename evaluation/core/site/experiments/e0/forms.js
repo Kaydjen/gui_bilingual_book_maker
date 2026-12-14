@@ -284,7 +284,7 @@ function ncOpen(uid,k,el){
  const t=X.tests[uid];if(!t)return;
  ncClose(true);
  const c=document.createElement("div");c.id="ncard";
- c.innerHTML=`<textarea class="field" rows="4" ${RO()?"readonly":""} placeholder="${k==="goal"?"Goal":"Your note"}">${esc((t.notes||{})[k]||"")}</textarea>`;
+ c.innerHTML=`<textarea class="field" rows="4" ${RO()?"readonly":""} placeholder="${k==="goal"?"Goal":k==="comment"?"Comment":"Your note"}">${esc((t.notes||{})[k]||"")}</textarea>`;
  $("site").appendChild(c);
  const sr=$("site").getBoundingClientRect(),r=el.getBoundingClientRect();
  c.style.left=Math.max(8,Math.min(r.left-sr.left+r.width/2-c.offsetWidth/2,sr.width-c.offsetWidth-8))+"px";
