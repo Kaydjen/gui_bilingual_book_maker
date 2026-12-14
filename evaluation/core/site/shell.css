@@ -1481,6 +1481,9 @@ a.lkb:hover{color:#e6e6e6}
 .prs.ro .rt:active,.prs.ro .rk:active{transform:none}
 .prs.ro .rt:hover{color:#6a6a6a}.prs.ro .rt.on:hover{color:#b4b4b4}
 .prs.ro .rk:hover{color:#8a8a8a}.prs.ro .rk.on:hover{color:#b4b4b4}
+/* a chosen best / worst sits pressed in a shallow well, also under the pointer, so it never reads like the lifted
+   hover of a free one (owner 2026-12-14) */
+.rk.on,.rk.on:hover,.prs.ro .rk.on,.prs.ro .rk.on:hover{background:#0c0c0c;box-shadow:var(--well);color:#b4b4b4}
 /* the card of a column that is off screen reads like a column: the same font, size, line height, width and side padding */
 #hvc .hvi,#hvc .hvo2{padding:12px 20px 14px}
 #hvc p{font-size:15px;line-height:1.7}
