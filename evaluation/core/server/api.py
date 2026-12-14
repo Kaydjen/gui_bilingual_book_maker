@@ -12,7 +12,7 @@ import time
 
 from ..experiments.e0 import builder as builders
 from ..experiments.e0 import tests as e0tests
-from ..store import jsonl, ratings, records
+from ..store import alignments, jsonl, ratings, records
 from ..store.export import LeakError, export
 from ..store.paths import Paths
 from ..store import passages as passage_tools
@@ -167,7 +167,8 @@ class Service:
     def bundle(self):
         with self.lock:
             return bundle_mod.bundle(self.paths, hosts=hostlookup.all_hosts(), host_models=self.host_models,
-                                     runtime={"queue": records.live_queue(self.paths), "status": self.status()})
+                                     runtime={"queue": records.live_queue(self.paths), "status": self.status(),
+                                              "checks": self.runner.check_states()})
 
     def raw(self, test_uid, request_uid):
         with self.lock:
@@ -201,7 +202,7 @@ class Service:
             return exc.code, {"error": str(exc)}
         except jsonl.StoreWriteError as exc:
             return 500, {"error": "write failed: %s" % exc}
-        except (e0tests.TestError, builders.UnknownBuilder, records.HashMismatch, ValueError, KeyError) as exc:
+        except (e0tests.TestError, builders.UnknownBuilder, records.HashMismatch, ValueError, KeyError) as exc:  # AlignError is a ValueError
             return 400, {"error": str(exc.args[0]) if isinstance(exc, KeyError) and exc.args else str(exc)}
 
     def _routes(self):
@@ -222,7 +223,8 @@ class Service:
             "/api/queue/pause": self.queue_pause,
             "/api/mark": self.mark, "/api/grade": self.grade, "/api/pair": self.pair,
             "/api/ping": self.ping, "/api/stop": self.stop, "/api/restart": self.restart,
-            "/api/hosts/refresh": self.hosts_refresh,
+            "/api/hosts/refresh": self.hosts_refresh, "/api/hosts/check": self.hosts_check,
+            "/api/align": self.align, "/api/align/undo": self.align_undo,
         }
 
     # ------------------------------------------------------------ texts
@@ -420,8 +422,16 @@ class Service:
         if arms is None:
             _need(b, "model")
             arms = [{"model": b["model"], "settings": b.get("settings") or {}}]
+        goal = b.get("goal")
+        if goal is not None and not isinstance(goal, str):
+            raise ApiError("goal must be text")
+        before = set(records.read_state(self.paths.tests_file)[0])
         e0tests.create_arms(self.paths, hostlookup.all_hosts(), arms, b["prompt"], b["passages"],
                             b.get("repeats") or 1)
+        if goal and goal.strip():
+            for uid in records.read_state(self.paths.tests_file)[0]:
+                if uid not in before:
+                    records.set_test_note(self.paths, uid, "goal", goal.strip())
 
     def _test(self, uid):
         st = records.read_state(self.paths.tests_file)[0].get(uid)
@@ -614,6 +624,38 @@ class Service:
     # ------------------------------------------------------------ life
     def ping(self, b):
         self.life.ping()
+
+    def hosts_check(self, b):
+        _need(b, "host")
+        host = hostlookup.all_hosts().get(b["host"])
+        if host is None or not hasattr(host, "check_models"):
+            raise ApiError("host %r has no availability check" % b["host"])
+        self.runner.request_check(b["host"])
+
+    # ------------------------------------------------------------ sentence matching
+    def align(self, b):
+        _need(b, "text", "version", "p", "src", "ref")
+        st = self._text(b["text"])
+        version = b["version"]
+        if isinstance(version, bool) or version not in records.text_versions(self.paths, b["text"]):
+            raise ApiError("text %s has no version %r" % (b["text"], version))
+        split = records.read_split(self.paths, b["text"], version)
+        if not split:
+            raise ApiError("this text version has no sentence split")
+        live = [g for g in records.live_alignments(self.paths, b["text"])
+                if g["version"] == version and g["p"] == b["p"]]
+        src, ref = alignments.check_new_group(split, live, b["p"], b["src"], b["ref"])
+        records.add_alignment(self.paths, b["text"], version, b["p"], src, ref)
+
+    def align_undo(self, b):
+        _need(b, "uid")
+        for text_uid in records.texts_state(self.paths):
+            for g in records.live_alignments(self.paths, text_uid):
+                if g["uid"] == b["uid"]:
+                    alignments.check_undo(self.paths, text_uid, g)
+                    records.delete_line(self.paths.alignments_file(text_uid), g["uid"], "undone")
+                    return
+        raise ApiError("unknown alignment %s" % b["uid"], 404)
 
     def hosts_refresh(self, b):
         threading.Thread(target=self.refresh_host_models, daemon=True).start()

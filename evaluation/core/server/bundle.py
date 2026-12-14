@@ -3,19 +3,23 @@
     {
       "bundle_version": 1, "readonly": bool,
       "hosts":   [{"id", "title", "limit_kind", "custom_model", "settings_schema": [...],
-                   "models": [{"model","name","defaults"}], "models_error": str|None}],
+                   "models": [{"model","name","defaults","avail": "ok"|"unknown"|null}], "models_error": str|None,
+                   "check": {"state": "idle"|"queued"|"running", "at": ISO|null, "error": str|null,
+                             "done": n, "total": m}   (only for a host that has an availability check, not readonly)}],
       "models":  [{"uid","name","host","model","defaults":{...},"limits":{...}}],
       "prompts": [{"uid","name","from","text"}],
       "texts":   [{"uid","name","src_lang","tgt_lang","label_source","label_reference","version","origin",
                    "source_author","source_links","reference_author","reference_links",
                    "versions": {"<n>": {"source": [paragraph], "reference": [paragraph],
                                         "split": {"splitter","source","reference"} | None,
-                                        "pairs": [{"p", "pairs": [{"id","source","reference"}] | "whole"}],
-                                        "error": str (only when a file is unreadable)}}}],
+                                        "pairs": [{"p", "pairs": [{"id","ids","source","reference"}] | "whole"}],
+                                        "error": str (only when a file is unreadable)}},
+                   "align": {"<version>": {"<paragraph>": [{"uid","src":[a,b],"ref":[c,d]}]}}   (live manual groups)}],
       "passages": [{"uid","name","title","from","text","text_v","sentences":[ids],"retired"}],
       "experiment": {...} | None,
       "tests":   [{"uid","name","arms":[{"model": model uid,"settings"}],"prompt","passages":[uid],"repeats","state","notes",
                    "rerun_cut": {request uid: max tokens},
+                   "request_counts": {"sent","answered","failed"}   (one count per request uid; failed = error or lost),
                    "requests": [folded request lines WITHOUT response_raw, "arm" (0 when absent), plus "replaced": bool],
                    "marks":    [{"uid","request","unit","anchor","value","vs","comment"}]   (old marks, legacy),
                    "pairs":    [{"uid","a","b","unit","anchor","score","blind"}]   (raw live pair lines),
@@ -70,7 +74,7 @@ def _read(path, problems):
     return states
 
 
-def _text_versions(paths, uid, state, problems):
+def _text_versions(paths, uid, state, problems, groups):
     out = {}
     versions = records.text_versions(paths, uid)
     for n in sorted(versions):
@@ -89,7 +93,8 @@ def _text_versions(paths, uid, state, problems):
         except (OSError, ValueError) as exc:
             problems.append("text %s v%d split: %s" % (state.get("name"), n, exc))
         if entry["split"]:
-            entry["pairs"] = pair.pair_text(entry["split"].get("source") or [], entry["split"].get("reference") or [])
+            entry["pairs"] = pair.pair_text(entry["split"].get("source") or [], entry["split"].get("reference") or [],
+                                            records.groups_by_paragraph(groups, n))
         out[str(n)] = entry
     return out
 
@@ -103,7 +108,15 @@ def _texts(paths, problems):
                                        "version", "origin")}
         for key in records.META_FIELDS:
             item[key] = st.get(key) or ([] if key.endswith("_links") else "")
-        item["versions"] = _text_versions(paths, uid, st, problems)
+        groups = records.live_alignments(paths, uid)
+        item["versions"] = _text_versions(paths, uid, st, problems, groups)
+        item["align"] = {}
+        for g in groups:
+            item["align"].setdefault(str(g["version"]), {}).setdefault(str(g["p"]), []).append(
+                {"uid": g["uid"], "src": g["src"], "ref": g["ref"]})
+        for per_p in item["align"].values():
+            for items in per_p.values():
+                items.sort(key=lambda x: x["src"][0])
         out.append(item)
     return out
 
@@ -120,7 +133,32 @@ def _requests(paths, test_uid, problems):
     return out
 
 
-def _host_entries(hosts, host_models, used_hosts):
+def _model_entries(models, run):
+    """The models of a host with the result of the last good availability check: a model the check found
+    unusable ("no", "gone") is left out; one the check did not reach (new) or could not tell keeps `avail` null."""
+    if run is None:
+        return [dict(m, avail=None) for m in models]
+    out = []
+    for m in models:
+        state = run["results"].get(m.get("model"))
+        if state in ("no", "gone"):
+            continue
+        out.append(dict(m, avail=state if state in ("ok", "unknown") else None))
+    return out
+
+
+def _check_entry(paths, hid, running):
+    runs = records.model_check_runs(paths, hid)
+    good = [r for r in runs if r["ok"]]
+    live = running or {}
+    entry = {"state": live.get("state") or "idle", "at": good[-1]["at"] if good else None,
+             "error": runs[-1]["error"] if runs and not runs[-1]["ok"] else None}
+    if live.get("state") == "running":
+        entry["done"], entry["total"] = live.get("done", 0), live.get("total", 0)
+    return entry, (good[-1] if good else None)
+
+
+def _host_entries(paths, hosts, host_models, used_hosts, checks=None):
     out = []
     if hosts is None:
         return [{"id": h, "title": h, "limit_kind": None, "custom_model": True, "settings_schema": [],
@@ -129,10 +167,14 @@ def _host_entries(hosts, host_models, used_hosts):
     for hid in sorted(hosts):
         h = hosts[hid]
         got = host_models.get(hid) or {}
-        out.append({"id": hid, "title": h.title, "limit_kind": h.limit_kind,
-                    "custom_model": bool(getattr(h, "custom_model", True)),
-                    "settings_schema": h.settings_schema(), "models": got.get("models") or [],
-                    "models_error": got.get("error")})
+        item = {"id": hid, "title": h.title, "limit_kind": h.limit_kind,
+                "custom_model": bool(getattr(h, "custom_model", True)),
+                "settings_schema": h.settings_schema(), "models": got.get("models") or [],
+                "models_error": got.get("error")}
+        if checks is not None and hasattr(h, "check_models"):
+            item["check"], run = _check_entry(paths, hid, checks.get(hid))
+            item["models"] = _model_entries(item["models"], run)
+        out.append(item)
     return out
 
 
@@ -192,6 +234,7 @@ def bundle(paths, readonly=False, hosts=None, host_models=None, runtime=None):
             "uid": st["uid"], "name": st.get("name"), "arms": arms,
             "prompt": st.get("prompt"), "passages": st.get("passages"), "repeats": st.get("repeats"),
             "state": st.get("state"), "notes": st.get("notes") or {}, "rerun_cut": st.get("rerun_cut") or {},
+            "request_counts": records.request_counts(req_states),
             "requests": reqs, "marks": marks, "pairs": pairs, "grades": grades, "comparisons": comparisons,
             "summary": whole,
             "arm_summaries": [a["summary"] for a in by_arm],
@@ -200,7 +243,8 @@ def bundle(paths, readonly=False, hosts=None, host_models=None, runtime=None):
 
     out = {
         "bundle_version": BUNDLE_VERSION, "readonly": bool(readonly),
-        "hosts": _host_entries(hosts, host_models, {m["host"] for m in models}),
+        "hosts": _host_entries(paths, hosts, host_models, {m["host"] for m in models},
+                               None if readonly else (runtime or {}).get("checks") or {}),
         "models": models, "prompts": prompts, "texts": _texts(paths, problems), "passages": passages,
         "experiment": ({k: v for k, v in exp_states[0].items() if k not in ("lines",)} if exp_states else None),
         "tests": tests,

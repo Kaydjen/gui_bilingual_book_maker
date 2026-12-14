@@ -44,6 +44,9 @@ class Runner:
         self.running = None
         self.google_until = 0.0
         self.google_blocked_by_app = False
+        self._jobs = []             # host ids waiting for an availability check
+        self.checks = {}            # host id -> {"state": "queued"|"running", "done", "total"}
+        self._job_running = False
 
     # ------------------------------------------------------------ control
     def start(self):
@@ -81,7 +84,50 @@ class Runner:
             self._cv.notify_all()
 
     def is_running(self):
-        return self.running is not None
+        return self.running is not None or self._job_running
+
+    def request_check(self, host_id):
+        """Queue the availability check of a host; it runs between tests (never while a test runs).
+        Already queued or running: nothing changes."""
+        with self._cv:
+            if host_id in self.checks:
+                return False
+            self.checks[host_id] = {"state": "queued"}
+            self._jobs.append(host_id)
+            self._cv.notify_all()
+        return True
+
+    def check_states(self):
+        with self._cv:
+            return {h: dict(v) for h, v in self.checks.items()}
+
+    def _run_job(self, host_id):
+        from . import hostlookup
+        host = hostlookup.all_hosts().get(host_id)
+        with self._cv:
+            self.checks[host_id] = {"state": "running", "done": 0, "total": 0}
+            self._job_running = True
+
+        def progress(done, total):
+            with self._cv:
+                self.checks[host_id] = {"state": "running", "done": done, "total": total}
+
+        result = {"ok": False, "error": "host has no availability check", "results": {}}
+        try:
+            if host is not None and hasattr(host, "check_models"):
+                result = host.check_models(self.cfg_fn(), progress, lambda: self._stop)
+        except Exception as exc:  # the run fails with its reason; the worker goes on
+            result = {"ok": False, "error": "%s: %s" % (type(exc).__name__, base.scrub(str(exc))), "results": {}}
+        try:
+            with self.lock:
+                records.add_model_check(self.paths, host_id, result.get("results") or {}, bool(result.get("ok")),
+                                        result.get("error") or "")
+        except (OSError, ValueError):
+            pass
+        finally:
+            with self._cv:
+                self.checks.pop(host_id, None)
+                self._job_running = False
 
     def status(self):
         return {"running": dict(self.running) if self.running else None, "paused": self.paused,
@@ -157,6 +203,11 @@ class Runner:
         while True:
             if self._stop:
                 return
+            with self._cv:
+                job = self._jobs.pop(0) if self._jobs else None
+            if job is not None:
+                self._run_job(job)  # same thread as the tests: a check never overlaps a test
+                continue
             uid = self._next_test()  # takes the store lock: never while holding the condition
             if uid is None:
                 with self._cv:
