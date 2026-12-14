@@ -1329,6 +1329,8 @@ td.zr .vx>.vov{left:auto;right:0}
 
 /* test page: the reference on the left, one column per model or repeat, rows aligned */
 .col.cgp,#msc>.col.cgp{max-width:none;padding:12px 6px 72px}
+/* room to scroll an open comment box of the last row above the sentence dock */
+#msc>.col.cgp:has(.dcm){padding-bottom:200px}
 .tmw{position:relative}
 .cgs{position:absolute;right:6px;top:0}
 .cgs .seg>span{padding:3px 11px;font-size:12.5px}
@@ -1343,6 +1345,8 @@ td.zr .vx>.vov{left:auto;right:0}
 .cgx .cc.pl.cl:hover{background:#0b0b0b}
 .cgx .cc.dc,.cgx .cgh.dc{z-index:1;transform:translateX(calc(var(--sh)*-1));transition:transform var(--t-slow) var(--ease),background-color 120ms var(--ease)}
 .cgx .cc.dc.pbl{transition:transform var(--t-slow) var(--ease),background-color 180ms var(--ease)}
+/* a sticky model header stays above the text scrolled under it, still below the reference column (z 3) */
+.cgx .cgh.dc{z-index:2}
 .cgx .cgh{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 20px 10px;min-width:0}
 .cgx .cgh.cr{z-index:7;display:flex;align-items:flex-start;justify-content:space-between;gap:8px;color:var(--dim);font-size:13px;font-weight:600}
 .cgx .cgh.dc{display:flex;flex-direction:column;gap:6px;align-items:flex-start}

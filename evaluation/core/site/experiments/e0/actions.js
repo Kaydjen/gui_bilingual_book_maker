@@ -1,5 +1,12 @@
 "use strict";
 /* E0: clicks, keys, inputs, and the start of the page. Every write goes through post(). */
+/* an opened comment box is focused and scrolled clear of the floating sentence dock and of the window bottom */
+function cmShow(){
+ const x=document.querySelector(".dcm textarea");if(!x)return;x.focus({preventScroll:true});
+ const sc=$("msc"),bx=x.closest(".dcm");if(!sc||!bx)return;
+ const dk=document.querySelector(".rdock"),lim=Math.min(sc.getBoundingClientRect().bottom,dk?dk.getBoundingClientRect().top:Infinity)-12;
+ const over=bx.getBoundingClientRect().bottom-lim;if(over>0)sc.scrollBy({top:over,behavior:"smooth"});
+}
 function resetReader(){S.tmode="p";S.cmp="ref";S.src=false;S.si=-1;S.dd=false;S.cpos=0;S.rp={};S.sw={};S.pc={};S.scm=false}
 function openTest(uid){thide();ncClose(true);S.ps=null;S.test=uid;resetReader();render()}
 function rctx(q){
@@ -264,7 +271,7 @@ function act(a,d,el,ev){
    const c=rctx(d.q);if(!c||RO())return true;
    const g=gradeOf(c.t,c.R.req,d.u,d.a);
    sendGrade(c,d.u,d.a,a==="grade"?(g.grade===+d.v?{grade:null,rank:null}:{grade:+d.v}):{rank:g.rank===d.r?null:d.r});return true}
-  case "scm":{if(S.si<0)return true;const o=S.scm!==d.q;cmClose(true);if(o)S.scm=d.q;render();const x=document.querySelector(".dcm textarea");if(x)x.focus();return true}
+  case "scm":{if(S.si<0)return true;const o=S.scm!==d.q;cmClose(true);if(o)S.scm=d.q;render();cmShow();return true}
   case "pdot":{
    const t=X.tests[S.test];if(!t)return true;
    const cols=colsOf(t),ci=+d.ci,to=d.to==="ref"?"ref":+d.to;if(!cols[ci]||(to!=="ref"&&(!cols[to]||ci===to)))return true;
@@ -274,7 +281,7 @@ function act(a,d,el,ev){
    const t=X.tests[S.test];if(!t||RO())return true;
    const v=+d.v,now=scoreOf(t,d.q,d.b,d.u,d.a);
    post("/api/pair",{test:t.uid,a:d.q,b:d.b,unit:d.u,anchor:d.a,score:now===v?"clear":v,blind:!pk0(t.uid)});return true}
-  case "pcom":{const o=!S.pc[d.k];cmClose(true);if(o)S.pc={[d.k]:true};render();const x=document.querySelector(".dcm textarea");if(x)x.focus();return true}
+  case "pcom":{const o=!S.pc[d.k];cmClose(true);if(o)S.pc={[d.k]:true};render();cmShow();return true}
   case "note":thide();ncOpen(S.test,d.nk,el);return true;
   case "rerun":post("/api/test/rerun_cut",d.n?{uid:d.uid,max_tokens:+d.n}:{uid:d.uid}).then(j=>{if(j)toast("Queued again")});return true;
   case "exmenu":{const r=el.getBoundingClientRect();ctxMenu(r.left,r.bottom+4,EXPORT_ITEMS(d.uid));return true}
