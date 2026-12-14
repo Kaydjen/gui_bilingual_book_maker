@@ -475,7 +475,7 @@ document.addEventListener("input",e=>{
   if(t.dataset.f==="set"||t.dataset.f==="lim")render();else draftSync();
   return;
  }
- if(t.dataset.rk&&S.m){S.m.arms[S.m.cur].set[t.dataset.rk]=String(Math.round(+t.value*100)/100);render();return}
+ if(t.dataset.rk&&S.m){const st=+t.step||0.05,v=Math.max(+t.min,Math.round(+t.value/st)*st);S.m.arms[S.m.cur].set[t.dataset.rk]=String(Math.round(v*100)/100);render();return}
  if(t.dataset.tx&&S.tx){const T=S.tx;T[t.dataset.tx]=t.value;const ok=T.name.trim()&&T.source.trim()&&T.reference.trim();const b=document.querySelector("#mdl .mfoot .mpl");if(b){b.classList.toggle("off",!ok);b.dataset.act=ok?"txadd":"nop"}return}
  if(t.dataset.ren&&S.ren){S.renv=t.value;return}
  if(t.dataset.txl&&S.tx){S.tx[t.dataset.txl+"_links"][+t.dataset.i]=t.value;return}

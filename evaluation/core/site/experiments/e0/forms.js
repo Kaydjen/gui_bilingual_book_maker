@@ -148,8 +148,8 @@ function testFormHTML(){
   const l=SLAB[s.key]||s.key,v=A.set[s.key]==null?"":A.set[s.key],tip=STIP[s.key]||l;
   if(s.type==="choice")return grow(l,hseg(s.choices.map(c=>[c,c]),v,"mset").replace(/data-act="mset"/g,`data-act="mset" data-k="${s.key}"`),tip);
   if(s.key==="temperature"){
-   const tv=parseFloat(v),bad=badNum(s,v),mn=s.min||0.01,mx=s.max||2,tp=Math.max(0,Math.min(100,((isNaN(tv)?mn:tv)-mn)/(mx-mn)*100));
-   return grow(l,`<input type="range" class="rng" min="${mn}" max="${mx}" step="${s.step||0.05}" value="${isNaN(tv)?s.default:tv}" data-rk="${s.key}" style="--p:${tp}%"><input class="inp num${bad?" bad":""}" data-f="set" data-k="${s.key}" value="${aq(v)}"${bad?` data-tip="${aq(l)} must be from ${mn} to ${mx}"`:""}>`,tip);
+   const tv=parseFloat(v),bad=badNum(s,v),mn=s.min||0.01,mx=s.max||2,st=s.step||0.05,sm=Math.round(Math.ceil(mn/st-1e-9)*st*100)/100,tp=Math.max(0,Math.min(100,((isNaN(tv)?sm:tv)-sm)/(mx-sm)*100));
+   return grow(l,`<input type="range" class="rng" min="${sm}" max="${mx}" step="${st}" value="${isNaN(tv)?s.default:tv}" data-rk="${s.key}" style="--p:${tp}%"><input class="inp num${bad?" bad":""}" data-f="set" data-k="${s.key}" value="${aq(v)}"${bad?` data-tip="${aq(l)} must be from ${mn} to ${mx}"`:""}>`,tip);
   }
   if(s.type==="json")return grow(l,`<input class="inp mono" data-f="set" data-k="${s.key}" value="${aq(v)}" placeholder="none">`,tip);
   const bad=badNum(s,v),big=/max|token/.test(s.key)&&!/budget/.test(s.key),chips=big?(host.id==="cloudflare"?[["2048","2k"],["4096","4k"],["8192","8k"]]:[["4096","4k"],["8192","8k"],["16384","16k"]]):null;
