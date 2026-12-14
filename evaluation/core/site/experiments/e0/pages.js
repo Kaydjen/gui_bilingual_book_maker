@@ -223,8 +223,6 @@ function cutMarkHTML(t){
 /* ---- the columns: the reference on the left, one column per model (several models) or per repeat (one model) */
 const COLMIN=420,COLMAX=640,STRIP=34,PGW=36;
 let LAY={avail:0,fit:0,nd:0,vis:0,cw:0,refw:0,k:""},ARW="",LAYN=0;
-/* while the list is hidden its reveal zone (at least RV.minW wide, RV.gap before the text) must not reach the
-   reference text: the grid keeps that much room at the left edge */
 /* while the list slot (#lw) still slides, the layout is counted for where it ends, so the columns glide there
    in one move (CSS transitions on --cw, --refw, width, margin) instead of jumping when it stops.
    Room #lw takes in the end: pinned 240, hidden 14 - 10 (shell.css #lw) */
@@ -233,11 +231,8 @@ function lwLeft(){
  const now=lw.getBoundingClientRect().width+parseFloat(getComputedStyle(lw).marginRight||0);
  return (LM==="pinned"?240:4)-now;
 }
-function colIndent(){
- if(LM!=="hidden")return 0;const sc=$("msc");if(!sc)return 0;
- const l=sc.getBoundingClientRect().left-siteL()+lwLeft();
- return Math.max(0,Math.ceil(RV.minW+RV.gap-20-l));
-}
+/* no room is kept for the list's reveal zone: the zone takes a share of whatever room is left of the text */
+function colIndent(){return 0}
 function colAvail(){const sc=$("msc");if(sc&&sc.clientWidth)return sc.clientWidth-lwLeft()-12-colIndent();return innerWidth-28-(LM==="pinned"?250:14)-12}
 function colReflow(){if(S.test!=null&&!S.ps&&document.querySelector(".cgx"))render()}
 /* more columns than fit: a strip of PGW px on each side shows the cut edge of the hidden column and pages */

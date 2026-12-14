@@ -228,8 +228,10 @@ function toggleList(){
 }
 /* ---- the list reveal while it is hidden: Zone + Aim with the owner's numbers (mock-up eval_v11, eval_reveal_v2).
    Zone: a strip at the left edge, as wide as RV.zoneW % of the list, narrowed at the top and the bottom and cut
-   in front of the text and of the controls that must stay reachable. Aim: a fast move to the left opens it early. */
-const RV={zoneW:80,topFlat:40,topDrop:150,botEnd:65,botFlat:25,botRise:120,openDelay:60,closeDelay:100,gap:50,minW:80,minSpeed:900,lookahead:65,maxAngle:45,minDist:40,quickClose:300,LISTW:254,
+   in front of the text and of the controls that must stay reachable: on each line its right edge is at most
+   RV.share of the free room left of the content (owner 2026-12-14: a share of the free space, not fixed pixels),
+   never under RV.floor px. Aim: a fast move to the left opens it early. */
+const RV={zoneW:80,topFlat:40,topDrop:150,botEnd:65,botFlat:25,botRise:120,openDelay:60,closeDelay:100,share:.75,floor:12,minSpeed:900,lookahead:65,maxAngle:45,minDist:40,quickClose:300,LISTW:254,
  hdrW:56,sup:false,seen:false,pin:false,px:-1,py:-1,zoneSince:0,closeAt:0,openT:0,entered:false,src:"",last:performance.now(),dR:true,dB:true,dP:true,
  rects:[],free:[],coll:0,sct:0,scb:0,bands:new Float32Array(0),nb:0,poly:[],zy:[48,0]};
 const rvOff=()=>!!(S&&(S.m||S.tx||S.dl||S.stop||S.pb||S.pv));
@@ -267,7 +269,7 @@ function shapeX(y,W,y0,y1){
  const a=RV.topDrop>0?Math.min(1,(y-y0)/RV.topDrop):1,b=RV.botRise>0?Math.min(1,(y1-y)/RV.botRise):1;
  return Math.min(tf+a*(W-tf),bf+b*(W-bf));
 }
-function rEdge(y){const [y0,y1]=RV.zy;if(y<y0||y>=y1)return -1;if(y<48)return RV.hdrW;let r=shapeX(y,zoneW(),48,y1);const c=bandLeft(y);if(c!==Infinity)r=Math.min(r,Math.max(RV.minW,c-RV.gap));return Math.max(0,r)}
+function rEdge(y){const [y0,y1]=RV.zy;if(y<y0||y>=y1)return -1;if(y<48)return RV.hdrW;let r=shapeX(y,zoneW(),48,y1);const c=bandLeft(y);if(c!==Infinity)r=Math.min(r,Math.max(RV.floor,Math.round(c*RV.share)));return Math.max(0,r)}
 function rvPoly(){
  /* the strip reaches up to the list button in the header: its icon is inside, and still clickable */
  const tg=$("tg");RV.hdrW=tg?Math.max(56,Math.round(tg.getBoundingClientRect().right-siteL()+14)):56;
