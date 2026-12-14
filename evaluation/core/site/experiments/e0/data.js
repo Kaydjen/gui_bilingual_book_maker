@@ -93,19 +93,43 @@ function mapParas(reply,paras,cut){
  });
  return out;
 }
-/* sentences of one paragraph, spread over its units: one to one, or by share of the text; w = weight of each unit
-   (the source sentence count of a group), equal weights when absent */
-function spread(sent,nu,w){
+/* a reply sentence may hold two source sentences joined as direct speech and the author's words
+   («…?» — сердце …): it is cut there into pieces; a piece after such a cut is "weak" (may be joined back) */
+const DLG=/(?<=[?!…»”"])\s+(?=[—–]\s)/;
+function pieces(sent){
+ const out=[];
+ sent.forEach(s=>String(s).split(DLG).forEach((t,k)=>{if(t)out.push({t,weak:k>0})}));
+ return out;
+}
+/* sentences of one paragraph, spread over its units in order. A run of units (one, or several the reply merged)
+   takes a run of pieces (maybe none for one unit), chosen so the run lengths best follow the reference lengths of
+   the units (refs; the unit weights w = source sentence counts when a reference is missing). Costs: length
+   mismatch, an empty unit, a merge of units, a cut inside a reply sentence. Merged units show their text in the
+   middle one (the second of two). */
+const AL={empty:1.2,merge:0.8,weak:0.25,run:6};
+function spread(sent,nu,w,refs){
  const out=Array.from({length:nu},()=>[]);
- if(!nu)return out;
- if(sent.length===nu){sent.forEach((s,i)=>out[i]=[s]);return out}
- const c=cum(sent),tot=c[c.length-1],ws=w&&w.length===nu?w:Array.from({length:nu},()=>1),cw=[0];
- ws.forEach(x=>cw.push(cw[cw.length-1]+x));
- const wt=cw[nu];
- sent.forEach((s,i)=>{
-  const mid=(c[i]+c[i+1])/2/tot*wt;let j=0;while(j<nu-1&&mid>=cw[j+1])j++;
-  out[j].push(s);
- });
+ if(!nu||!sent.length)return out;
+ const pc=pieces(sent),n=pc.length,cl=[0];
+ pc.forEach(p=>cl.push(cl[cl.length-1]+Math.max(1,p.t.length)));
+ const tot=cl[n],ws=w&&w.length===nu?w:Array.from({length:nu},()=>1);
+ const rl=refs&&refs.length===nu&&refs.every(r=>r&&String(r).trim())?refs.map(r=>String(r).length):null;
+ const base=rl||ws,bt=base.reduce((a,b)=>a+b,0),cE=[0];
+ base.forEach(x=>cE.push(cE[cE.length-1]+x/bt*tot));
+ const INF=1e18,f=Array.from({length:nu+1},()=>new Float64Array(n+1).fill(INF)),bk=Array.from({length:nu+1},()=>new Array(n+1));
+ f[0][0]=0;
+ for(let j=1;j<=nu;j++)for(let i=0;i<=n;i++){
+  for(let a=1;a<=Math.min(j,AL.run);a++)for(let b=0;b<=Math.min(i,AL.run);b++){
+   if(!b&&a>1)continue;
+   const s=i-b,pv=f[j-a][s];if(pv>=INF)continue;
+   let c;
+   if(!b)c=AL.empty;
+   else{const L=cl[i]-cl[s],e=cE[j]-cE[j-a],d=(L-e)/(e+15);c=4*d*d+(a-1)*AL.merge+(s>0&&pc[s].weak?AL.weak:0)}
+   if(pv+c<f[j][i]){f[j][i]=pv+c;bk[j][i]=[a,s]}
+  }
+ }
+ if(f[nu][n]>=INF){pc.forEach((p,i)=>out[Math.min(nu-1,i)].push(p.t));return out}
+ for(let j=nu,i=n;j>0;){const [a,s]=bk[j][i],h=j-a+Math.floor(a/2);for(let q=s;q<i;q++)out[h].push(pc[q].t);j-=a;i=s}
  return out;
 }
 /* the whole reading of one request: rows per passage paragraph */
@@ -128,7 +152,7 @@ function readRows(t,item,other){
    row.right=mine[i].join(" ");
    row.units=[{id:"p"+pa.pn,unit:"p",ref:row.left,out:[row.right].filter(Boolean)}];
   }else{
-   const wu=pa.units.map(u=>u.w),sm=spread(mine[i],pa.units.length,wu),st=theirs?spread(theirs[i],pa.units.length,wu):null;
+   const wu=pa.units.map(u=>u.w),ru=pa.units.map(u=>u.ref),sm=spread(mine[i],pa.units.length,wu,ru),st=theirs?spread(theirs[i],pa.units.length,wu,ru):null;
    row.units=pa.units.map((u,k)=>({id:u.id,ids:u.ids,unit:"s",ref:st?st[k].join(" "):u.ref,out:sm[k]}));
    row.paraUnit={id:"p"+pa.pn,unit:"p"};
   }
