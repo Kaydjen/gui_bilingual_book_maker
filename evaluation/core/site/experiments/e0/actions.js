@@ -531,7 +531,7 @@ document.addEventListener("focusout",e=>{
 });
 
 (async function init(){
- try{const c=localStorage.getItem("evalhub.cols");if(/^(auto|[2-5])$/.test(c))S.col=c;S.refc=localStorage.getItem("evalhub.refc")==="1";S.rsync=localStorage.getItem("evalhub.rsync")==="1"}catch(e){}
+ try{const c=localStorage.getItem("evalhub.cols");if(/^(auto|[2-6])$/.test(c))S.col=c;S.refc=localStorage.getItem("evalhub.refc")==="1";S.rsync=localStorage.getItem("evalhub.rsync")==="1"}catch(e){}
  qInit();
  await getBundle();
  draftLoad();
