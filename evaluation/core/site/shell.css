@@ -837,9 +837,9 @@ td.rvl .mc{animation:rvf var(--t-slow) var(--ease)}
 .psc{display:inline-flex;flex-direction:column;align-items:center;gap:0;margin:2px -4px 0 0;position:relative}
 /* the column map under the digits (Q123): one dark lifted tile per column in screen order with the mark given against
    that column; the own column is a sunk tile, the compared one brighter */
-.pdr{display:flex;justify-content:center;max-width:156px}
+.pdr{display:flex;justify-content:center;max-width:234px}
 .pdt{position:relative;flex:none;width:26px;height:24px;display:flex;align-items:center;cursor:pointer}
-.pdr:has(.pdt:nth-child(7)) .pdt{flex:0 1 26px;width:auto;min-width:8px}
+.pdr:has(.pdt:nth-child(10)) .pdt{flex:0 1 26px;width:auto;min-width:8px}
 /* .mk is also the global tag class (line 376): take its box off the cell */
 .pdt.mk{display:flex;padding:0;background:none;box-shadow:none;border-radius:0;font-size:inherit;line-height:normal;color:inherit}
 .pdt i{flex:1;min-width:0;margin:0 2px;height:18px;display:flex;align-items:center;justify-content:center;border-radius:4px;background:#171717;box-shadow:var(--sh1),inset 0 1px 0 rgba(255,255,255,.07);font-style:normal;font-size:11px;color:#9a9a9a;font-variant-numeric:tabular-nums;overflow:hidden;transition:background-color var(--t-fast) linear,color var(--t-fast) linear}
