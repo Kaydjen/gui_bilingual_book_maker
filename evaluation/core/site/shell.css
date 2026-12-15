@@ -837,9 +837,14 @@ td.rvl .mc{animation:rvf var(--t-slow) var(--ease)}
 .psc{display:inline-flex;flex-direction:column;align-items:center;gap:0;margin:2px -4px 0 0;position:relative}
 /* the column map under the digits (Q123): one dark lifted tile per column in screen order with the mark given against
    that column; the own column is a sunk tile, the compared one brighter */
-.pdr{display:flex;justify-content:center;max-width:234px}
+/* from six tiles the row leaves the digits' box: it takes the free space of the block right of the thumb and its
+   Best label, right-aligned with the digits; the tiles keep 26 px and shrink evenly only when the column is too narrow */
+.pdr{display:flex;justify-content:center}
 .pdt{position:relative;flex:none;width:26px;height:24px;display:flex;align-items:center;cursor:pointer}
-.pdr:has(.pdt:nth-child(10)) .pdt{flex:0 1 26px;width:auto;min-width:8px}
+.psc:has(.pdt:nth-child(6)){position:static;padding-top:24px}
+.pdr:has(.pdt:nth-child(6)){position:absolute;top:2px;left:66px;right:-4px;justify-content:flex-end}
+.pdr:has(.pdt:nth-child(6)) .pdt{flex:0 1 26px;min-width:0}
+.pdr:has(.pdt:nth-child(6)) .pdt.ref{min-width:20px}
 /* .mk is also the global tag class (line 376): take its box off the cell */
 .pdt.mk{display:flex;padding:0;background:none;box-shadow:none;border-radius:0;font-size:inherit;line-height:normal;color:inherit}
 .pdt i{flex:1;min-width:0;margin:0 2px;height:18px;display:flex;align-items:center;justify-content:center;border-radius:4px;background:#171717;box-shadow:var(--sh1),inset 0 1px 0 rgba(255,255,255,.07);font-style:normal;font-size:11px;color:#9a9a9a;font-variant-numeric:tabular-nums;overflow:hidden;transition:background-color var(--t-fast) linear,color var(--t-fast) linear}
@@ -847,7 +852,8 @@ td.rvl .mc{animation:rvf var(--t-slow) var(--ease)}
 .pdt.tg i{background:#333;color:#fff;font-weight:700}
 .pdt.own i{background:#0c0c0c;box-shadow:var(--well)}
 /* the reference tile is round */
-.pdt.ref i{flex:none;width:18px;margin:0 4px;border-radius:50%;color:#6a6a6a}
+.pdt.ref i{flex:none;width:18px;margin:0 auto;border-radius:50%;color:#6a6a6a}
+.pdr:has(.pdt:nth-child(9)) .pdt:not(.ref) i{margin:0 1px}
 .pdt.ref.tg i{color:#fff}
 .pdt.own,.pdt.tg,.pdt.na{cursor:default}
 .pdt.own:hover i{background:#0c0c0c}
